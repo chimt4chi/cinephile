@@ -16,3 +16,9 @@ dist-ssr
 
 # Local APK build output
 /Cinephile.apk
+
+# Release signing: never commit
+*.keystore
+*.jks
+android/keystore.properties
+keystore-secrets.txt

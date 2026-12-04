@@ -1,5 +1,27 @@
 apply plugin: 'com.android.application'
 
+// ---- Version: package.json is the single source of truth -------------------------------
+// versionName = "1.2.3", versionCode = 1*10000 + 2*100 + 3 = 10203 (must only ever increase)
+def appVersionName = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+def appVersionParts = appVersionName.tokenize('.-')[0..2].collect { it.isInteger() ? it.toInteger() : 0 }
+def appVersionCode = appVersionParts[0] * 10000 + appVersionParts[1] * 100 + appVersionParts[2]
+
+// ---- Release signing --------------------------------------------------------------------
+// Every release must be signed with the same key, or OTA updates can't install over the
+// previous version. Secrets come from CI env vars or android/keystore.properties (gitignored).
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+def releaseSigning = [
+    storeFile    : System.getenv('CINEPHILE_KEYSTORE_FILE') ?: keystoreProps.getProperty('storeFile', 'cinephile-release.keystore'),
+    storePassword: System.getenv('CINEPHILE_KEYSTORE_PASSWORD') ?: keystoreProps.getProperty('storePassword'),
+    keyAlias     : System.getenv('CINEPHILE_KEY_ALIAS') ?: keystoreProps.getProperty('keyAlias', 'cinephile'),
+    keyPassword  : System.getenv('CINEPHILE_KEY_PASSWORD') ?: keystoreProps.getProperty('keyPassword'),
+]
+def hasReleaseKey = releaseSigning.storePassword && file(releaseSigning.storeFile).exists()
+
 android {
     namespace = "com.cinephile.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +29,8 @@ android {
         applicationId "com.cinephile.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,14 +38,39 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (hasReleaseKey) {
+                storeFile file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            // Local debug builds use the release key when present, so they can be OTA-updated too
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }
 
+// CI releases must never ship an unsigned or debug-signed APK
+gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.name == 'assembleRelease' } && System.getenv('CI') && !hasReleaseKey) {
+        throw new GradleException('Release signing is not configured: set the CINEPHILE_* signing secrets.')
+    }
+}
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'

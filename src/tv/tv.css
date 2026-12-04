@@ -420,3 +420,9 @@
   font-size: 0.72rem;
   color: #8b93a7;
 }
+
+/* ---------- Updates ---------- */
+.tv-rail-update { margin-top: 1.25rem; }
+.tv-rail-update.has-update { color: var(--accent-color); }
+.tv-mode .update-backdrop { align-items: center; padding: 2rem; }
+.tv-mode .update-modal-box { margin: 0; border-radius: var(--radius-xl); }

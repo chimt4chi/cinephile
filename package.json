@@ -10,7 +10,9 @@
     "build:apk": "powershell -ExecutionPolicy Bypass -File scripts/build-apk.ps1",
     "lint": "oxlint",
     "test": "node --test \"tests/*.test.mjs\"",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "release": "powershell -ExecutionPolicy Bypass -File scripts/release.ps1",
+    "keystore": "powershell -ExecutionPolicy Bypass -File scripts/create-keystore.ps1"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.3",

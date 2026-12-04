@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Clapperboard, Search, Bookmark, Sun, Moon, Palette, Home, Film, Tv } from 'lucide-react';
+import { Clapperboard, Search, Bookmark, Sun, Moon, Palette, Home, Film, Tv, Sparkles, Smartphone } from 'lucide-react';
+import { isNativeApp } from '../services/native';
+import { CURRENT_APP_VERSION } from '../services/otaService';
+import { LATEST_APK_URL } from '../services/updateCheck';
 
 export const ACCENT_COLORS = [
   { name: 'Marquee Gold', value: '#f5c451' },
@@ -26,6 +29,9 @@ export default function Navbar({
   accentColor,
   setAccentColor,
   watchlistCount = 0,
+  update = null,
+  onOpenUpdate,
+  onCheckUpdates,
 }) {
   const [showColorPicker, setShowColorPicker] = useState(false);
   const colorPickerRef = useRef(null);
@@ -68,6 +74,22 @@ export default function Navbar({
         </div>
 
         <div className="nav-actions">
+          {update?.hasUpdate ? (
+            <button type="button" className="nav-update-btn" onClick={onOpenUpdate} title={`Update to v${update.latestVersion}`}>
+              <Sparkles size={13} />
+              <span>Update v{update.latestVersion}</span>
+            </button>
+          ) : isNativeApp ? (
+            <button type="button" className="nav-version-btn" onClick={onCheckUpdates} title="Check for updates">
+              v{CURRENT_APP_VERSION}
+            </button>
+          ) : (
+            <a className="nav-version-btn nav-apk-link" href={LATEST_APK_URL} title="Download the Android app (phones, tablets and TV)">
+              <Smartphone size={13} />
+              <span>Android app</span>
+            </a>
+          )}
+
           <button
             type="button"
             className="search-trigger-btn"

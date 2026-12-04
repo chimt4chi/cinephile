@@ -46,6 +46,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(CinephileNativePlugin.class);
+        registerPlugin(OtaUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
         isTv = CinephileNativePlugin.isTvDevice(this);
 

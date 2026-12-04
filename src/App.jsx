@@ -19,6 +19,9 @@ import { handleBackPress, useBackHandler } from './services/backStack';
 import { isTv } from './services/tv';
 import TvSideNav from './tv/TvSideNav';
 import TvHomeView from './tv/TvHomeView';
+import { checkForAppUpdate, CURRENT_APP_VERSION } from './services/otaService';
+import { LATEST_APK_URL } from './services/updateCheck';
+import { isNativeApp } from './services/native';
 
 // Everything except the home screen is split out of the initial bundle
 const BrowseView = lazy(() => import('./views/BrowseView'));
@@ -26,6 +29,11 @@ const WatchlistView = lazy(() => import('./views/WatchlistView'));
 const PlayerView = lazy(() => import('./components/PlayerView'));
 const DetailModal = lazy(() => import('./components/DetailModal'));
 const SearchModal = lazy(() => import('./components/SearchModal'));
+const UpdateModal = lazy(() => import('./components/UpdateModal'));
+
+// Give the first screen time to load before asking GitHub about updates
+const UPDATE_CHECK_DELAY_MS = 3000;
+const NOTICE_MS = 3500;
 
 // Above this a saved position counts as finished, so playback restarts from the beginning
 const RESUME_LIMIT_PERCENT = 95;
@@ -50,6 +58,46 @@ export default function App() {
   const [settings, setSettings] = useState(getSettings);
   const [continueWatching, setContinueWatching] = useState(getContinueWatching);
   const [watchlist, setWatchlist] = useState(getWatchlist);
+
+  // ---- OTA updates (Android app only) ---------------------------------------------------
+  const [update, setUpdate] = useState(null);
+  const [isUpdateOpen, setIsUpdateOpen] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const currentViewRef = useRef(currentView);
+  currentViewRef.current = currentView;
+
+  const showNotice = useCallback((text) => {
+    setNotice(text);
+    setTimeout(() => setNotice(n => (n === text ? null : n)), NOTICE_MS);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      checkForAppUpdate().then(info => {
+        if (!active || !info?.hasUpdate) return;
+        setUpdate(info);
+        // Never pop over a playing video; the navbar / rail button stays available
+        if (!info.isDismissed && currentViewRef.current !== 'player') setIsUpdateOpen(true);
+      });
+    }, UPDATE_CHECK_DELAY_MS);
+    return () => { active = false; clearTimeout(timer); };
+  }, []);
+
+  const checkForUpdatesNow = useCallback(async () => {
+    try {
+      const info = await checkForAppUpdate({ force: true });
+      if (info?.hasUpdate) {
+        setUpdate(info);
+        setIsUpdateOpen(true);
+      } else {
+        showNotice(`You're on the latest version (v${CURRENT_APP_VERSION})`);
+      }
+    } catch {
+      showNotice("Couldn't check for updates. Check your connection.");
+    }
+  }, [showNotice]);
+  const closeUpdate = useCallback(() => setIsUpdateOpen(false), []);
 
   // ---- Theme & accent -------------------------------------------------------------------
   useEffect(() => {
@@ -91,6 +139,7 @@ export default function App() {
   const closeSearch = useCallback(() => setIsSearchOpen(false), []);
   useBackHandler(isSearchOpen, closeSearch);
   useBackHandler(Boolean(detailTitle), closeDetail);
+  useBackHandler(isUpdateOpen, closeUpdate);
 
   // Android hardware back button: overlays first, then player, then home, then exit
   useEffect(() => {
@@ -176,11 +225,20 @@ export default function App() {
         accentColor={settings.accentColor}
         setAccentColor={(accentColor) => updateSettings({ accentColor })}
         watchlistCount={watchlist.length}
+        update={update}
+        onOpenUpdate={() => setIsUpdateOpen(true)}
+        onCheckUpdates={checkForUpdatesNow}
       />
       )}
 
       {tvMode && currentView !== 'player' && (
-        <TvSideNav currentView={currentView} setCurrentView={navigate} onOpenSearch={() => setIsSearchOpen(true)} />
+        <TvSideNav
+          currentView={currentView}
+          setCurrentView={navigate}
+          onOpenSearch={() => setIsSearchOpen(true)}
+          update={update}
+          onOpenUpdate={() => (update ? setIsUpdateOpen(true) : checkForUpdatesNow())}
+        />
       )}
 
       <main className="main-content">
@@ -254,10 +312,13 @@ export default function App() {
             progress={continueWatching.find(e => e.key === detailTitle.key) || null}
           />
         )}
+        {isUpdateOpen && update && <UpdateModal update={update} onClose={closeUpdate} />}
         {isSearchOpen && (
           <SearchModal onClose={closeSearch} onSelect={openDetails} onWatch={watch} />
         )}
       </Suspense>
+
+      {notice && <div className="app-notice" role="status">{notice}</div>}
 
       {!tvMode && (
       <footer className="app-footer">
@@ -275,7 +336,14 @@ export default function App() {
             <button type="button" onClick={() => navigate('tv')}>TV Shows</button>
             <button type="button" onClick={() => navigate('watchlist')}>Watchlist</button>
           </nav>
-          <p className="footer-credits">Streams via VidAPI · Metadata via Cinemeta</p>
+          <div className="footer-meta">
+            {isNativeApp ? (
+              <button type="button" className="footer-link" onClick={checkForUpdatesNow}>v{CURRENT_APP_VERSION} · Check for updates</button>
+            ) : (
+              <a className="footer-link" href={LATEST_APK_URL}>Get the Android app (phones &amp; TV)</a>
+            )}
+            <p className="footer-credits">Streams via VidAPI · Metadata via Cinemeta</p>
+          </div>
         </div>
       </footer>
       )}

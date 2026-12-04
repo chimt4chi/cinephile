@@ -742,3 +742,64 @@ h1.section-title { font-size: 1.8rem; }
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- App updates ---------------------------------------------------------------------- */
+.nav-update-btn, .nav-version-btn {
+  display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.4rem 0.75rem; border-radius: var(--radius-full);
+  font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; white-space: nowrap;
+}
+.nav-update-btn { background: var(--accent-color); color: #07080d; box-shadow: var(--shadow-glow); }
+.nav-version-btn { color: var(--text-muted); background: var(--chip-bg); border: 1px solid var(--border-subtle); }
+.nav-version-btn:hover { color: var(--text-main); border-color: var(--border-card); }
+
+.update-modal-box { max-width: 520px; margin: auto 0; padding: 1.4rem; display: flex; flex-direction: column; gap: 1.1rem; }
+.update-head { display: flex; align-items: center; gap: 0.8rem; }
+.update-head-text { flex: 1; min-width: 0; }
+.update-icon {
+  width: 42px; height: 42px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius-md);
+  background: var(--accent-soft); color: var(--accent-color);
+}
+.update-title { font-size: 1.2rem; }
+.update-subtitle { font-size: 0.82rem; color: var(--text-muted); }
+.update-versions { display: flex; align-items: center; gap: 0.5rem; color: var(--text-dim); flex-wrap: wrap; }
+.update-size { margin-left: auto; font-family: var(--font-mono); font-size: 0.74rem; }
+.update-notes {
+  max-height: 40vh; overflow-y: auto; padding: 0.9rem 1rem; border-radius: var(--radius-md);
+  background: var(--bg-surface-elevated); border: 1px solid var(--border-subtle);
+  font-size: 0.85rem; line-height: 1.55; color: var(--text-muted); display: flex; flex-direction: column; gap: 0.3rem;
+}
+.update-notes-heading { font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase; color: var(--text-dim); margin-bottom: 0.2rem; }
+.update-note-heading { font-weight: 700; color: var(--text-main); margin-top: 0.3rem; }
+.update-note-bullet { display: flex; gap: 0.5rem; }
+.update-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.update-actions > * { flex: 1; min-width: 140px; }
+.update-panel { display: flex; flex-direction: column; gap: 0.9rem; font-size: 0.88rem; color: var(--text-muted); line-height: 1.55; }
+.update-panel-row { display: flex; gap: 0.75rem; align-items: flex-start; }
+.update-center { align-items: center; text-align: center; }
+.update-center .update-actions { width: 100%; }
+.update-warn-icon { color: #fbbf24; flex-shrink: 0; }
+.update-ok-icon { color: var(--accent-color); }
+.update-err-icon { color: #fb7185; }
+.update-progress-row { display: flex; justify-content: space-between; gap: 1rem; color: var(--text-main); }
+.update-progress-pct { font-family: var(--font-mono); font-weight: 700; color: var(--accent-color); }
+.update-progress-track { height: 8px; border-radius: var(--radius-full); background: var(--bg-surface-elevated); overflow: hidden; }
+/* scaleX instead of width: progress updates stay on the compositor */
+.update-progress-fill { height: 100%; background: var(--accent-color); transform-origin: left center; transition: transform 0.2s linear; }
+.update-hint { font-size: 0.76rem; color: var(--text-dim); text-align: center; }
+
+.app-notice {
+  position: fixed; left: 50%; bottom: calc(1.5rem + var(--sab)); z-index: 300; transform: translateX(-50%);
+  max-width: calc(100vw - 2rem); padding: 0.7rem 1.1rem; border-radius: var(--radius-full);
+  background: var(--bg-surface-elevated); border: 1px solid var(--border-card); box-shadow: var(--shadow-lg);
+  font-size: 0.85rem; font-weight: 600; animation: fadeUp 0.25s ease both;
+}
+.footer-meta { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
+.footer-link { font-size: 0.82rem; font-weight: 600; color: var(--accent-color); }
+.footer-link:hover { text-decoration: underline; }
+
+@media (max-width: 860px) {
+  .app-notice { bottom: calc(5.5rem + var(--sab)); }
+  .nav-apk-link { display: none; }
+  .update-modal-box { min-height: 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; margin-top: auto; }
+  .update-backdrop { align-items: flex-end; padding: 0; }
+}
