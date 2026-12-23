@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareVersions, parseRelease, changelogLines, APK_ASSET_NAME, LATEST_APK_URL } from '../src/services/updateCheck.js';
+import { compareVersions, parseRelease, changelogLines, friendlyUpdateError, APK_ASSET_NAME, LATEST_APK_URL } from '../src/services/updateCheck.js';
 
 const release = (overrides = {}) => ({
   tag_name: 'v1.2.0',
@@ -50,6 +50,19 @@ test('release notes become plain lines without links', () => {
   assert.deepEqual(changelogLines('## Fixes\n- One').map(l => l.kind), ['heading', 'bullet']);
   const withInstall = changelogLines('- New thing\n<!-- end-notes -->\n## Install\nSHA-256: `abc`');
   assert.deepEqual(withInstall.map(l => l.text), ['New thing']);
+});
+
+test('update errors are shown in plain language, never raw', () => {
+  const shown = [
+    friendlyUpdateError(new Error('Update is signed with a different key than the installed app.')),
+    friendlyUpdateError('Checksum mismatch, download rejected'),
+    friendlyUpdateError('Server responded with HTTP 503'),
+    friendlyUpdateError(undefined),
+  ];
+  assert.match(shown[0], /Uninstall Cinephile/);
+  assert.match(shown[1], /could not be verified/);
+  assert.match(shown[2], /Check your connection/);
+  for (const m of shown) assert.doesNotMatch(m, /HTTP|SHA|key than|checksum/i);
 });
 
 test('the stable download link points at the latest release asset', () => {

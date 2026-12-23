@@ -59,6 +59,21 @@ export function parseRelease(release, installedVersion) {
   };
 }
 
+/** Plain-language message for an update failure. The raw error is for logs, not for users. */
+export function friendlyUpdateError(raw) {
+  const text = String(raw?.message || raw || '');
+  if (/signed with a different key|different app/i.test(text)) {
+    return "This update can't be installed over the version you have. Uninstall Cinephile, then install the latest version from the release page.";
+  }
+  if (/checksum|not a valid apk|untrusted|official/i.test(text)) {
+    return 'The download could not be verified. Please try again.';
+  }
+  if (/http|timed? ?out|network|resolve|connect|redirect|unable to/i.test(text)) {
+    return "Couldn't download the update. Check your connection and try again.";
+  }
+  return "The update couldn't be installed. Please try again.";
+}
+
 /** Release notes are markdown; return plain lines for display, dropping links and headings noise. */
 export function changelogLines(markdown) {
   // The release workflow ends the user-facing notes with this marker (install info follows)

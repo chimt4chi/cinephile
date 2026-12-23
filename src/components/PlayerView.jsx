@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { ArrowLeft, SkipBack, SkipForward, Bookmark, Info, Star, ListVideo, Play, Repeat } from 'lucide-react';
+import { ArrowLeft, Check, Info, Play, Plus, Repeat, SkipBack, SkipForward } from 'lucide-react';
 import { buildEmbedUrl, getDetails } from '../services/api';
 import { isTv } from '../services/tv';
 import { isNativeApp, setKeepAwake, setRemoteMode, engagePlayer, onRemoteKey } from '../services/native';
 import { useBackHandler } from '../services/backStack';
+import { episodeCode } from '../services/format';
+import { titleRoute } from '../services/routes';
 import EpisodePicker from './EpisodePicker';
+import RouteLink from './RouteLink';
+import Toggle from './Toggle';
 
 // If the player never reports in, still give it remote focus after this long
 const ENGAGE_FALLBACK_MS = 5000;
@@ -39,6 +43,7 @@ export default function PlayerView({
   onToggleWatchlist,
   isBookmarked,
   onViewDetails,
+  onEpisodeChange,
 }) {
   const tvMode = isTv();
   const isShow = item.type === 'tv';
@@ -82,16 +87,19 @@ export default function PlayerView({
     if (!ep) return;
     setResumeAt(0);
     setCurrent({ season: ep.season, episode: ep.episode });
+    latest.current.onEpisodeChange?.({ season: ep.season, episode: ep.episode });
     setPanelOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   // Latest values for long-lived listeners, without re-subscribing every render
   const latest = useRef({});
-  latest.current = { details, current, autoNext, nextEp, prevEp, onProgress, goToEpisode, panelOpen };
+  latest.current = { details, current, autoNext, nextEp, prevEp, onProgress, goToEpisode, panelOpen, onEpisodeChange };
 
-  // Record "started watching" immediately so the title shows in Continue Watching
+  // Record "started watching" immediately so the title shows in Continue Watching.
+  // A player opened from a bare address only knows the title's name once details arrive.
   useEffect(() => {
+    if (!latest.current.details.title) return;
     latest.current.onProgress({
       item: latest.current.details,
       season: current?.season ?? null,
@@ -99,7 +107,7 @@ export default function PlayerView({
       currentTime: resumeAt,
       duration: 0,
     });
-  }, [item.key, current, resumeAt]);
+  }, [item.key, current, resumeAt, details.title]);
 
   // A new source needs to be focused by the remote again
   useEffect(() => {
@@ -176,146 +184,131 @@ export default function PlayerView({
   };
 
   const heading = isShow
-    ? `S${current.season} · E${current.episode}${currentEp?.title ? ` · ${currentEp.title}` : ''}`
-    : [details.year, details.runtime].filter(Boolean).join(' · ');
-
-  const bookmarkIcon = (
-    <Bookmark size={15} fill={isBookmarked ? 'currentColor' : 'none'} color={isBookmarked ? 'var(--accent-color)' : 'currentColor'} />
-  );
+    ? [episodeCode(current), currentEp?.title].filter(Boolean).join('  ')
+    : [details.year, details.runtime].filter(Boolean).join('  ');
+  const synopsis = currentEp?.overview || details.description;
+  const watchlistIcon = isBookmarked ? <Check size={18} /> : <Plus size={18} />;
+  const watchlistLabel = isBookmarked ? 'On watchlist' : 'Add to watchlist';
 
   return (
-    <div className="player-page">
+    <div className={`player-page ${isShow ? 'has-episodes' : ''}`}>
+      {!tvMode && (
+        <header className="player-bar">
+          <button type="button" className="icon-btn" onClick={onBack} aria-label="Back">
+            <ArrowLeft size={20} />
+          </button>
+          <p className="player-bar-title">{details.title}</p>
+        </header>
+      )}
+
       <div className="player-frame-wrap">
         {src ? (
           <iframe
             ref={iframeRef}
             key={src}
             src={src}
-            title={`${item.title} player`}
+            title={`${details.title || 'Video'} player`}
             className="player-frame"
             allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
             allowFullScreen
             onLoad={onFrameLoad}
           />
         ) : (
-          <div className="player-error">This title has no playable ID.</div>
+          <div className="player-frame player-error">This title can't be played right now.</div>
         )}
       </div>
 
       {tvMode ? (
         panelOpen && (
           <aside className="tv-player-panel" aria-label="Player menu">
-            <div className="tv-player-panel-head">
+            <div>
               <h1 className="player-title">{details.title}</h1>
-              <span className="player-subtitle">{heading}</span>
+              <p className="player-subtitle">{heading}</p>
             </div>
             <div className="tv-player-actions">
-              <button type="button" className="btn-primary" data-tv-autofocus onClick={() => setPanelOpen(false)}>
-                <Play size={16} fill="currentColor" />
+              <button type="button" className="tv-action" data-tv-autofocus onClick={() => setPanelOpen(false)}>
+                <Play size={18} fill="currentColor" />
                 <span>Back to video</span>
               </button>
               {isShow && (
                 <>
-                  <button type="button" className="btn-secondary" disabled={!nextEp} onClick={() => goToEpisode(nextEp)}>
-                    <SkipForward size={15} />
+                  <button type="button" className="tv-action" disabled={!nextEp} onClick={() => goToEpisode(nextEp)}>
+                    <SkipForward size={18} />
                     <span>Next episode</span>
                   </button>
-                  <button type="button" className="btn-secondary" disabled={!prevEp} onClick={() => goToEpisode(prevEp)}>
-                    <SkipBack size={15} />
+                  <button type="button" className="tv-action" disabled={!prevEp} onClick={() => goToEpisode(prevEp)}>
+                    <SkipBack size={18} />
                     <span>Previous episode</span>
                   </button>
-                  <button type="button" className="btn-secondary" aria-pressed={autoNext} onClick={() => onToggleAutoNext(!autoNext)}>
-                    <Repeat size={15} />
-                    <span>Auto-next: {autoNext ? 'On' : 'Off'}</span>
+                  <button type="button" className="tv-action" role="switch" aria-checked={autoNext} onClick={() => onToggleAutoNext(!autoNext)}>
+                    <Repeat size={18} />
+                    <span>Autoplay next: {autoNext ? 'on' : 'off'}</span>
                   </button>
                 </>
               )}
-              <button type="button" className="btn-secondary" onClick={() => onToggleWatchlist(details)} aria-pressed={isBookmarked}>
-                {bookmarkIcon}
-                <span>{isBookmarked ? 'In My List' : 'Add to My List'}</span>
+              <button type="button" className="tv-action" onClick={() => onToggleWatchlist(details)}>
+                {watchlistIcon}
+                <span>{watchlistLabel}</span>
               </button>
-              <button type="button" className="btn-secondary" onClick={() => onViewDetails(details)}>
-                <Info size={15} />
+              <button type="button" className="tv-action" onClick={() => onViewDetails(details)}>
+                <Info size={18} />
                 <span>Details</span>
               </button>
-              <button type="button" className="btn-secondary" onClick={onBack}>
-                <ArrowLeft size={15} />
+              <button type="button" className="tv-action" onClick={onBack}>
+                <ArrowLeft size={18} />
                 <span>Exit player</span>
               </button>
             </div>
             {isShow && (
-              <div className="tv-player-episodes">
-                <h2 className="player-episodes-heading"><ListVideo size={16} /><span>Episodes</span></h2>
-                <EpisodePicker episodes={episodes} active={current} onSelect={goToEpisode} />
+              <div>
+                <h2 className="section-title">Episodes</h2>
+                <EpisodePicker compact episodes={episodes} active={current} onSelect={goToEpisode} />
               </div>
             )}
-            <p className="tv-player-hint">On the video: OK play / pause · ◀ ▶ seek 10s · ▲ ▼ this menu · Back exit</p>
+            <p className="tv-player-hint">While watching: OK plays or pauses, left and right skip 10 seconds, up or down opens this menu, Back exits.</p>
           </aside>
         )
       ) : (
-        <div className="player-layout">
-          <div className="player-main">
-            <div className="player-title-bar">
-              <button type="button" className="icon-btn" onClick={onBack} aria-label="Back">
-                <ArrowLeft size={18} />
-              </button>
-              <div className="player-title-text">
-                <h1 className="player-title">{details.title}</h1>
-                <span className="player-subtitle">{heading}</span>
-              </div>
-            </div>
+        <>
+          <div className="player-info">
+            <h1 className="player-title">{details.title}</h1>
+            <p className="player-subtitle">{heading}</p>
 
-            <div className="player-controls">
-              {isShow && (
-                <>
-                  <button type="button" className="btn-secondary" disabled={!prevEp} onClick={() => goToEpisode(prevEp)} aria-label="Previous episode">
-                    <SkipBack size={15} />
-                    <span>Previous</span>
-                  </button>
-                  <button type="button" className="btn-secondary" disabled={!nextEp} onClick={() => goToEpisode(nextEp)} aria-label="Next episode">
-                    <span>Next</span>
-                    <SkipForward size={15} />
-                  </button>
-                  <label className="toggle-row" title="Play the next episode when this one ends">
-                    <input type="checkbox" checked={autoNext} onChange={e => onToggleAutoNext(e.target.checked)} />
-                    <span className="toggle-track" aria-hidden="true" />
-                    <span>Auto-next</span>
-                  </label>
-                </>
-              )}
-              <button type="button" className="btn-secondary" onClick={() => onToggleWatchlist(details)} aria-pressed={isBookmarked} aria-label="Watchlist">
-                {bookmarkIcon}
-                <span>{isBookmarked ? 'In Watchlist' : 'Watchlist'}</span>
-              </button>
-              <button type="button" className="btn-secondary" onClick={() => onViewDetails(details)} aria-label="Details">
-                <Info size={15} />
-                <span>Details</span>
-              </button>
-            </div>
-
-            {(currentEp?.overview || details.description) && (
-              <div className="player-info-card">
-                {details.rating && (
-                  <span className="badge badge-score">
-                    <Star size={12} fill="currentColor" />
-                    {details.rating}
-                  </span>
-                )}
-                <p>{currentEp?.overview || details.description}</p>
+            {isShow && (
+              <div className="player-episode-nav">
+                <button type="button" className="btn-secondary" disabled={!prevEp} onClick={() => goToEpisode(prevEp)}>
+                  <SkipBack size={16} />
+                  <span>Previous</span>
+                </button>
+                <button type="button" className="btn-secondary" disabled={!nextEp} onClick={() => goToEpisode(nextEp)}>
+                  <span>Next</span>
+                  <SkipForward size={16} />
+                </button>
+                <Toggle checked={autoNext} onChange={onToggleAutoNext} label="Autoplay next" />
               </div>
             )}
+
+            {synopsis && <p className="player-synopsis">{synopsis}</p>}
+
+            <div className="player-links">
+              <button type="button" className="text-btn" onClick={() => onToggleWatchlist(details)}>
+                {watchlistIcon}
+                <span>{watchlistLabel}</span>
+              </button>
+              <RouteLink to={titleRoute(item)} onNavigate={() => onViewDetails(details)} className="text-btn">
+                <Info size={18} />
+                <span>Details</span>
+              </RouteLink>
+            </div>
           </div>
 
           {isShow && (
             <aside className="player-episodes" aria-label="Episodes">
-              <h2 className="player-episodes-heading">
-                <ListVideo size={16} />
-                <span>Episodes</span>
-              </h2>
-              <EpisodePicker episodes={episodes} active={current} onSelect={goToEpisode} />
+              <h2 className="section-title">Episodes</h2>
+              <EpisodePicker compact episodes={episodes} active={current} onSelect={goToEpisode} />
             </aside>
           )}
-        </div>
+        </>
       )}
     </div>
   );

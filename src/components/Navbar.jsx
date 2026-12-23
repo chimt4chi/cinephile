@@ -1,153 +1,70 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Clapperboard, Search, Bookmark, Sun, Moon, Palette, Home, Film, Tv, Sparkles, Smartphone } from 'lucide-react';
-import { isNativeApp } from '../services/native';
-import { CURRENT_APP_VERSION } from '../services/otaService';
-import { LATEST_APK_URL } from '../services/updateCheck';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, Download, Play } from 'lucide-react';
+import RouteLink from './RouteLink';
+import { HOME, MOVIES, TV_SHOWS, WATCHLIST, SEARCH, SETTINGS } from '../services/navItems';
 
-export const ACCENT_COLORS = [
-  { name: 'Marquee Gold', value: '#f5c451' },
-  { name: 'Cinema Red', value: '#ef4444' },
-  { name: 'Neon Violet', value: '#a78bfa' },
-  { name: 'Electric Blue', value: '#60a5fa' },
-  { name: 'Emerald', value: '#34d399' },
-  { name: 'Cyber Teal', value: '#35d5bf' },
-];
+const LINKS = [HOME, MOVIES, TV_SHOWS, WATCHLIST];
+const SOLID_AFTER_PX = 24;
 
-export const NAV_ITEMS = [
-  { view: 'home', label: 'Home', icon: Home },
-  { view: 'movies', label: 'Movies', icon: Film },
-  { view: 'tv', label: 'TV Shows', icon: Tv },
-  { view: 'watchlist', label: 'Watchlist', icon: Bookmark },
-];
-
-export default function Navbar({
-  currentView,
-  setCurrentView,
-  onOpenSearch,
-  theme,
-  setTheme,
-  accentColor,
-  setAccentColor,
-  watchlistCount = 0,
-  update = null,
-  onOpenUpdate,
-  onCheckUpdates,
-}) {
-  const [showColorPicker, setShowColorPicker] = useState(false);
-  const colorPickerRef = useRef(null);
+/**
+ * Top bar for desktop and phones. On pages that open with full-bleed artwork (`overArt`) it
+ * floats over the picture and turns solid once the page scrolls.
+ */
+export default function Navbar({ currentView, onGo, overArt = false, onBack = null, update = null, onOpenUpdate }) {
+  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    if (!showColorPicker) return undefined;
-    const handleOutside = (e) => {
-      if (colorPickerRef.current && !colorPickerRef.current.contains(e.target)) setShowColorPicker(false);
-    };
-    document.addEventListener('pointerdown', handleOutside);
-    return () => document.removeEventListener('pointerdown', handleOutside);
-  }, [showColorPicker]);
+    const onScroll = () => setScrolled(window.scrollY > SOLID_AFTER_PX);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const floating = overArt && !scrolled;
+  const SearchIcon = SEARCH.icon;
+  const SettingsIcon = SETTINGS.icon;
+  const link = (view) => ({
+    to: { name: view },
+    onNavigate: () => onGo(view),
+    'aria-current': currentView === view ? 'page' : undefined,
+  });
 
   return (
-    <nav className="navbar">
+    <header className={`navbar ${floating ? 'is-floating on-screen' : ''} ${onBack ? 'has-back' : ''}`}>
       <div className="navbar-inner">
-        <button type="button" className="brand-logo" onClick={() => setCurrentView('home')} title="Cinephile Home">
-          <div className="logo-icon">
-            <Clapperboard size={16} />
-          </div>
-          <span className="logo-text">Cine<span>phile</span></span>
-        </button>
+        {onBack && (
+          <button type="button" className="icon-btn nav-back" onClick={onBack} aria-label="Back">
+            <ArrowLeft size={20} />
+          </button>
+        )}
+        <RouteLink {...link('home')} className="brand" aria-label="Cinephile home">
+          <span className="brand-mark" aria-hidden="true"><Play size={13} fill="currentColor" /></span>
+          <span className="brand-name">Cinephile</span>
+        </RouteLink>
 
-        <div className="nav-links" role="navigation" aria-label="Primary">
-          {NAV_ITEMS.map(({ view, label, icon: Icon }) => (
-            <button
-              key={view}
-              type="button"
-              className={`nav-item ${currentView === view ? 'active' : ''}`}
-              onClick={() => setCurrentView(view)}
-              aria-current={currentView === view ? 'page' : undefined}
-            >
-              <Icon size={15} />
-              <span>{label}</span>
-              {view === 'watchlist' && watchlistCount > 0 && (
-                <span className="nav-count-pill">{watchlistCount}</span>
-              )}
-            </button>
+        <nav className="nav-links" aria-label="Main">
+          {LINKS.map(({ view, label }) => (
+            <RouteLink key={view} {...link(view)} className="nav-link">{label}</RouteLink>
           ))}
-        </div>
+        </nav>
 
         <div className="nav-actions">
-          {update?.hasUpdate ? (
-            <button type="button" className="nav-update-btn" onClick={onOpenUpdate} title={`Update to v${update.latestVersion}`}>
-              <Sparkles size={13} />
-              <span>Update v{update.latestVersion}</span>
+          {update?.hasUpdate && (
+            <button type="button" className="btn-primary compact" onClick={onOpenUpdate}>
+              <Download size={15} />
+              <span>Update</span>
             </button>
-          ) : isNativeApp ? (
-            <button type="button" className="nav-version-btn" onClick={onCheckUpdates} title="Check for updates">
-              v{CURRENT_APP_VERSION}
-            </button>
-          ) : (
-            <a className="nav-version-btn nav-apk-link" href={LATEST_APK_URL} title="Download the Android app (phones, tablets and TV)">
-              <Smartphone size={13} />
-              <span>Android app</span>
-            </a>
           )}
-
-          <button
-            type="button"
-            className="search-trigger-btn"
-            onClick={onOpenSearch}
-            title="Search movies & TV (Ctrl+K or /)"
-            aria-label="Search movies and TV shows"
-          >
-            <Search size={16} />
-            <span className="search-text">Search...</span>
-            <span className="search-shortcut-badge">/</span>
-          </button>
-
-          <div className="color-picker-anchor" ref={colorPickerRef}>
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => setShowColorPicker(v => !v)}
-              title="Accent color"
-              style={{ color: accentColor }}
-              aria-label="Change accent color"
-              aria-expanded={showColorPicker}
-            >
-              <Palette size={18} />
-            </button>
-            {showColorPicker && (
-              <div className="color-picker-dropdown">
-                <div className="color-picker-label">Accent</div>
-                <div className="color-picker-grid">
-                  {ACCENT_COLORS.map(col => (
-                    <button
-                      key={col.value}
-                      type="button"
-                      onClick={() => {
-                        setAccentColor(col.value);
-                        setShowColorPicker(false);
-                      }}
-                      title={col.name}
-                      aria-label={col.name}
-                      className={`color-swatch ${accentColor === col.value ? 'active' : ''}`}
-                      style={{ backgroundColor: col.value, '--swatch': col.value }}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            aria-label="Toggle dark/light theme"
-          >
-            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
+          <RouteLink {...link('search')} className="nav-search">
+            <SearchIcon size={17} aria-hidden="true" />
+            <span>Search</span>
+            <kbd>/</kbd>
+          </RouteLink>
+          <RouteLink {...link('settings')} className="icon-btn" aria-label="Settings" title="Settings">
+            <SettingsIcon size={20} />
+          </RouteLink>
         </div>
       </div>
-    </nav>
+    </header>
   );
 }

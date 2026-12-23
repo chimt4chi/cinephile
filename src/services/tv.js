@@ -1,4 +1,5 @@
 import { queryIsTv } from './native';
+import { onRouteChange } from './router';
 
 // TV (10-foot) mode: detection plus D-pad spatial navigation. The flag is resolved once,
 // before the app renders, so components can read it synchronously.
@@ -12,11 +13,19 @@ const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tab
 // Overlays that trap focus while open. The last match in the document is the topmost.
 const OVERLAYS = '.modal-backdrop, .tv-player-panel';
 // Where focus should land first, in priority order
-const PREFERRED = ['[data-tv-autofocus]', '.episode-row.active', '.btn-primary', '.tv-card', '.title-card'];
+const PREFERRED = ['[data-tv-autofocus]', '.episode-row.active', '.btn-primary', '.tv-card', '.card-link'];
 // Persistent navigation: never the default target
 const CHROME = '.tv-rail';
 // Last focused element outside the side rail, restored when leaving the rail
 let lastContent = null;
+
+// Pages are re-created when you come back to them, so remember which card was focused on each
+// (cards carry data-focus-id) and put focus back there after Back.
+const focusMemory = new Map(); // address -> data-focus-id
+let pendingRestore = null;
+let pendingTimer = null;
+const RESTORE_WINDOW_MS = 5000;
+const pageKey = () => window.location.hash || '#/';
 
 const ARROWS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
@@ -39,6 +48,7 @@ function focusElement(el) {
   if (!el) return;
   el.focus({ preventScroll: true });
   if (!el.closest(CHROME)) lastContent = el;
+  if (el.dataset?.focusId) focusMemory.set(pageKey(), el.dataset.focusId);
   // Rows that position themselves (TV home) and the fixed rail need no page scrolling
   if (el.matches('[data-tv-managed-scroll]') || el.closest('.tv-rail')) return;
   // Keep the focused item comfortably on screen. Anything on the first screen scrolls back
@@ -49,13 +59,15 @@ function focusElement(el) {
   if (onFirstScreen) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function focusDefault(scope) {
+// `allowRail`: only when the user pressed a key. While a page is still loading it has nothing
+// to focus yet, and jumping to the rail would open it over the page.
+function focusDefault(scope, allowRail = false) {
   const items = focusables(scope).filter(el => !el.closest(CHROME));
   for (const selector of PREFERRED) {
     const match = items.find(el => el.matches(selector));
     if (match) return focusElement(match);
   }
-  return focusElement(items[0] || focusables(scope)[0]);
+  return focusElement(items[0] || (allowRail ? focusables(scope)[0] : null));
 }
 
 // Distance from `from` to `to` in a direction; null if `to` does not lie that way
@@ -89,7 +101,7 @@ function move(dir) {
   const scope = getScope();
   const current = document.activeElement;
   if (!current || current === document.body || !scope.contains(current)) {
-    focusDefault(scope);
+    focusDefault(scope, true);
     return;
   }
 
@@ -130,6 +142,7 @@ function onKeyDown(event) {
   const dir = ARROWS[event.key];
   const el = document.activeElement;
   if (dir || event.key === 'Enter') userHasNavigated = true;
+  if (dir) pendingRestore = null; // the user has taken over
   if (!dir) return;
   // Let left/right move the caret inside text fields until it reaches an end
   if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && (dir === 'left' || dir === 'right')) {
@@ -147,6 +160,15 @@ function watchDom() {
     timer = null;
     const scope = getScope();
     const el = document.activeElement;
+    // Back from another page: return to the card that was focused when leaving
+    if (pendingRestore && scope === document.body) {
+      const wanted = document.querySelector('[data-focus-id="' + CSS.escape(pendingRestore) + '"]');
+      if (wanted && isVisible(wanted)) {
+        pendingRestore = null;
+        if (el !== wanted) focusElement(wanted);
+        return;
+      }
+    }
     // The embedded player holds focus while it is being driven by the remote
     if (el?.tagName === 'IFRAME' && scope.contains(el)) return;
     const lost = !el || el === document.body || !scope.contains(el);
@@ -169,5 +191,10 @@ export async function initTv() {
   if (!tv) return;
   document.documentElement.classList.add('tv-mode');
   window.addEventListener('keydown', onKeyDown);
+  onRouteChange((type) => {
+    clearTimeout(pendingTimer);
+    pendingRestore = type === 'pop' ? (focusMemory.get(pageKey()) || null) : null;
+    if (pendingRestore) pendingTimer = setTimeout(() => { pendingRestore = null; }, RESTORE_WINDOW_MS);
+  });
   watchDom();
 }

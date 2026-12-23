@@ -1,56 +1,42 @@
 import React, { useState } from 'react';
-import { Bookmark, Clapperboard } from 'lucide-react';
 import TitleCard from '../components/TitleCard';
-import SectionHeader from '../components/SectionHeader';
+import Segmented from '../components/Segmented';
+import EmptyState from '../components/EmptyState';
+import RouteLink from '../components/RouteLink';
+import { isTv } from '../services/tv';
 
-const FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'movie', label: 'Movies' },
-  { id: 'tv', label: 'TV Shows' },
-];
-
-export default function WatchlistView({ watchlist = [], onWatch, onViewDetails }) {
+export default function WatchlistView({ watchlist = [], onWatch, onViewDetails, onRemove }) {
   const [filter, setFilter] = useState('all');
+  const count = (type) => watchlist.filter(t => t.type === type).length;
   const items = filter === 'all' ? watchlist : watchlist.filter(t => t.type === filter);
+  const filters = [
+    { id: 'all', label: `All ${watchlist.length}` },
+    { id: 'movie', label: `Movies ${count('movie')}` },
+    { id: 'tv', label: `TV shows ${count('tv')}` },
+  ];
 
   return (
-    <div className="section-wrapper page-section">
-      <SectionHeader
-        title="My Watchlist"
-        as="h1"
-        icon={Bookmark}
-        subtitle={`${watchlist.length} saved ${watchlist.length === 1 ? 'title' : 'titles'}`}
-      />
-
+    <div className="page">
+      <h1 className="page-title">Watchlist</h1>
       {watchlist.length === 0 ? (
-        <div className="empty-state-card">
-          <div className="empty-state-icon">
-            <Clapperboard size={30} />
-          </div>
-          <h3 className="empty-state-title">Your watchlist is empty</h3>
-          <p className="empty-state-text">Open any movie or show and tap Watchlist to save it for later.</p>
-        </div>
+        <EmptyState title="Nothing saved yet" text="Open a movie or show and choose Add to watchlist. It will be kept here, on this device.">
+          <RouteLink to={{ name: 'movies' }} className="btn-primary">Browse movies</RouteLink>
+          <RouteLink to={{ name: 'tv' }} className="btn-secondary">Browse TV shows</RouteLink>
+        </EmptyState>
       ) : (
         <>
-          <div className="browse-tabs" role="tablist" aria-label="Filter watchlist">
-            {FILTERS.map(f => (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={filter === f.id}
-                className={`segmented-btn ${filter === f.id ? 'active' : ''}`}
-                onClick={() => setFilter(f.id)}
-              >
-                {f.label}
-              </button>
-            ))}
+          <div className="filter-bar">
+            <Segmented options={filters} value={filter} onChange={setFilter} label="Show" />
           </div>
-          <div className="title-grid">
-            {items.map(item => (
-              <TitleCard key={item.key} item={item} onWatch={onWatch} onViewDetails={onViewDetails} />
-            ))}
-          </div>
+          {items.length === 0 ? (
+            <EmptyState title={filter === 'tv' ? 'No TV shows saved' : 'No movies saved'} text="Choose All to see everything on your watchlist." />
+          ) : (
+            <div className="title-grid">
+              {items.map(item => (
+                <TitleCard key={item.key} item={item} showType onWatch={onWatch} onViewDetails={onViewDetails} onRemove={isTv() ? null : onRemove} />
+              ))}
+            </div>
+          )}
         </>
       )}
     </div>

@@ -5,6 +5,7 @@ const STORAGE_KEYS = {
   WATCHLIST: 'cinephile_watchlist',
   SETTINGS: 'cinephile_settings',
   THEME: 'cinephile_theme',
+  SEARCHES: 'cinephile_recent_searches',
 };
 
 const MAX_CONTINUE = 30;
@@ -86,7 +87,7 @@ export function getContinueWatching() {
 }
 
 export function updateContinueWatching({ item, season = null, episode = null, currentTime = 0, duration = 0 }) {
-  if (!item?.key) return getContinueWatching();
+  if (!item?.key || !item.title) return getContinueWatching();
   const all = getContinueWatching();
   const existing = all.find(e => e.key === item.key);
   const list = all.filter(e => e.key !== item.key);
@@ -122,6 +123,21 @@ export function removeContinueWatching(key) {
   return next;
 }
 
+export function clearContinueWatching() {
+  writeJson(STORAGE_KEYS.CONTINUE_WATCHING, []);
+  return [];
+}
+
+/** Undo for remove / clear: puts entries back unless the title has newer progress by now. */
+export function restoreContinueWatching(entries) {
+  const current = getContinueWatching();
+  const next = [...current, ...entries.filter(e => !current.some(c => c.key === e.key))]
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    .slice(0, MAX_CONTINUE);
+  writeJson(STORAGE_KEYS.CONTINUE_WATCHING, next);
+  return next;
+}
+
 export function getProgressFor(key) {
   return getContinueWatching().find(e => e.key === key) || null;
 }
@@ -141,4 +157,66 @@ export function toggleWatchlist(title) {
     : [{ ...slimTitle(title), addedAt: Date.now() }, ...list];
   writeJson(STORAGE_KEYS.WATCHLIST, next);
   return next;
+}
+
+/** Undo for removing a title: puts it back where it was. */
+export function restoreToWatchlist(entry) {
+  const current = getWatchlist();
+  if (current.some(t => t.key === entry.key)) return current;
+  const next = [...current, entry].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  writeJson(STORAGE_KEYS.WATCHLIST, next);
+  return next;
+}
+
+// ---- Recent searches ------------------------------------------------------------------
+
+const MAX_SEARCHES = 8;
+
+export function getRecentSearches() {
+  const list = readJson(STORAGE_KEYS.SEARCHES, []);
+  return Array.isArray(list) ? list.filter(q => typeof q === 'string') : [];
+}
+
+export function rememberSearch(query) {
+  const q = query.trim();
+  if (q.length < 2) return getRecentSearches();
+  const next = [q, ...getRecentSearches().filter(s => s.toLowerCase() !== q.toLowerCase())].slice(0, MAX_SEARCHES);
+  writeJson(STORAGE_KEYS.SEARCHES, next);
+  return next;
+}
+
+export function clearRecentSearches() {
+  writeJson(STORAGE_KEYS.SEARCHES, []);
+  return [];
+}
+
+// ---- Recently opened titles -----------------------------------------------------------
+// A title page can be opened from a link or after a reload, with only its address to go on.
+// Remembering what was opened lets it come back with its poster and name straight away, and
+// is the only source for shows that have no IMDb id (their details can't be looked up).
+
+const TITLES_KEY = 'cinephile_titles';
+const MAX_TITLES = 80;
+let titleCache = null;
+
+function loadTitles() {
+  if (!titleCache) {
+    const stored = readJson(TITLES_KEY, {});
+    titleCache = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  }
+  return titleCache;
+}
+
+export function rememberTitle(title) {
+  if (!title?.key || !title.title) return;
+  const all = loadTitles();
+  delete all[title.key]; // re-insert so the newest entry sits last
+  all[title.key] = slimTitle(title);
+  const keys = Object.keys(all);
+  if (keys.length > MAX_TITLES) keys.slice(0, keys.length - MAX_TITLES).forEach(k => delete all[k]);
+  writeJson(TITLES_KEY, all);
+}
+
+export function recallTitle(key) {
+  return loadTitles()[key] || null;
 }

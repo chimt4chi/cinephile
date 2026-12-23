@@ -6,13 +6,19 @@
     <link rel="apple-touch-icon" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="dark light" />
-    <title>Cinephile // Movies &amp; TV Streaming</title>
+    <title>Cinephile - Movies &amp; TV Shows</title>
     <meta name="description" content="Stream movies and TV shows, resume where you left off and keep a watchlist." />
-    <meta name="theme-color" content="#07080d" />
+    <meta name="theme-color" content="#121113" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Cinephile" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <script>
+      // Apply the saved theme before first paint so light mode doesn't flash dark
+      try {
+        document.documentElement.setAttribute('data-theme', localStorage.getItem('cinephile_theme') || 'dark');
+      } catch (e) { /* storage unavailable */ }
+    </script>
     <script>
       // Embedded players sometimes try to open ad popups through the parent window
       (function () {

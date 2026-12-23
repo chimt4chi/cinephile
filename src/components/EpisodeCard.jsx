@@ -1,48 +1,36 @@
-import React, { useState } from 'react';
-import { Play, Tv } from 'lucide-react';
+import React from 'react';
+import { Play } from 'lucide-react';
+import RouteLink from './RouteLink';
+import Artwork from './Artwork';
+import { titleRoute } from '../services/routes';
+import { episodeCode } from '../services/format';
 
-/** Landscape card for a newly added episode (VidAPI episode listing). */
-function EpisodeCard({ episode, onPlay }) {
-  // Try the episode still, then the show backdrop, then a plain fallback
-  const sources = [episode.thumbnail, episode.show.backdrop].filter(Boolean);
-  const [srcIndex, setSrcIndex] = useState(0);
-  const src = sources[srcIndex];
-  const code = `S${String(episode.season).padStart(2, '0')}E${String(episode.episode).padStart(2, '0')}`;
-
+/**
+ * Landscape card for a newly added episode. The card opens the show's page with this episode
+ * picked out; with a mouse, the play button plays it right away.
+ */
+function EpisodeCard({ episode, onOpen, onPlay }) {
+  const { show } = episode;
   return (
-    <button
-      type="button"
-      className="episode-card"
-      onClick={() => onPlay(episode)}
-      aria-label={`Play ${episode.show.title} ${code}, ${episode.title}`}
-    >
-      <div className="episode-thumb-wrap">
-        {src ? (
-          <img
-            src={src}
-            alt=""
-            className="episode-thumb"
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            onError={() => setSrcIndex(i => i + 1)}
-          />
-        ) : (
-          <div className="episode-thumb-fallback">
-            <Tv size={22} />
-          </div>
-        )}
-        <span className="episode-code-pill">{code}</span>
-        <div className="episode-thumb-play" aria-hidden="true">
-          <Play size={16} fill="currentColor" style={{ marginLeft: '2px' }} />
-        </div>
-      </div>
-      <div className="episode-card-body">
-        <span className="episode-card-show">{episode.show.title}</span>
-        <span className="episode-card-title">{episode.title}</span>
-        {episode.airDate && <span className="episode-card-date">{episode.airDate}</span>}
-      </div>
-    </button>
+    <div className="wide-card">
+      <RouteLink to={titleRoute(show, episode)} onNavigate={() => onOpen(episode)} className="card-link" data-focus-id={episode.key}>
+        <span className="wide-thumb-wrap">
+          <Artwork sources={[episode.thumbnail, show.backdrop]} label={show.title} className="wide-thumb" />
+        </span>
+        <span className="card-body">
+          <span className="card-text">
+            <span className="card-title">{show.title}</span>
+            <span className="card-meta">
+              <span>{episodeCode(episode)}</span>
+              <span className="truncate">{episode.title}</span>
+            </span>
+          </span>
+        </span>
+      </RouteLink>
+      <button type="button" className="card-play" onClick={() => onPlay(episode)} aria-label={`Play ${show.title} ${episodeCode(episode)}`}>
+        <Play size={18} fill="currentColor" />
+      </button>
+    </div>
   );
 }
 

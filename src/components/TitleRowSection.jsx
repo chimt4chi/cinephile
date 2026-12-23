@@ -4,8 +4,8 @@ import CarouselRow, { CardRowSkeleton } from './CarouselRow';
 import TitleCard from './TitleCard';
 import { useAsync } from '../services/useAsync';
 
-/** A home-screen row that loads its own titles. Hidden if the source fails or is empty. */
-export default function TitleRowSection({ title, subtitle, icon, load, onSeeAll, onWatch, onViewDetails, ranked = false, limit = 20 }) {
+/** A row that loads its own titles. Hidden if the source fails or is empty. */
+export default function TitleRowSection({ title, load, to = null, onWatch, onViewDetails, ranked = false, limit = 20 }) {
   const { data, loading } = useAsync(load, []);
   const items = (data || []).slice(0, limit);
 
@@ -13,14 +13,14 @@ export default function TitleRowSection({ title, subtitle, icon, load, onSeeAll,
 
   return (
     <section className="section-wrapper">
-      <SectionHeader title={title} icon={icon} subtitle={subtitle} onSeeAll={onSeeAll} />
+      <SectionHeader title={title} to={to} />
       {loading && items.length === 0 ? <CardRowSkeleton /> : (
         <CarouselRow label={title}>
           {items.map((item, idx) => (
             <TitleCard
               key={item.key}
               item={item}
-              ranking={ranked ? idx + 1 : null}
+              ranking={ranked && idx < 10 ? idx + 1 : null}
               onWatch={onWatch}
               onViewDetails={onViewDetails}
             />

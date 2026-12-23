@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import Navbar from './components/Navbar';
 import MobileBottomNav from './components/MobileBottomNav';
@@ -8,51 +8,59 @@ import {
   getContinueWatching,
   updateContinueWatching,
   removeContinueWatching,
+  clearContinueWatching,
+  restoreContinueWatching,
   getWatchlist,
   toggleWatchlist,
+  restoreToWatchlist,
   getSettings,
   saveSettings,
   getSavedTheme,
   saveTheme,
+  rememberTitle,
 } from './services/storage';
 import { handleBackPress, useBackHandler } from './services/backStack';
+import { useRoute, navigate, goBack, canGoBack, applyNavigationScroll } from './services/router';
+import { titleRoute } from './services/routes';
+import { titleFromRoute, resolveStart } from './services/playback';
 import { isTv } from './services/tv';
 import TvSideNav from './tv/TvSideNav';
 import TvHomeView from './tv/TvHomeView';
-import { checkForAppUpdate, CURRENT_APP_VERSION } from './services/otaService';
-import { LATEST_APK_URL } from './services/updateCheck';
-import { isNativeApp } from './services/native';
+import { checkForAppUpdate } from './services/otaService';
 
 // Everything except the home screen is split out of the initial bundle
 const BrowseView = lazy(() => import('./views/BrowseView'));
 const WatchlistView = lazy(() => import('./views/WatchlistView'));
+const TitleView = lazy(() => import('./views/TitleView'));
 const PlayerView = lazy(() => import('./components/PlayerView'));
-const DetailModal = lazy(() => import('./components/DetailModal'));
-const SearchModal = lazy(() => import('./components/SearchModal'));
+const SearchView = lazy(() => import('./views/SearchView'));
+const SettingsView = lazy(() => import('./views/SettingsView'));
 const UpdateModal = lazy(() => import('./components/UpdateModal'));
 
 // Give the first screen time to load before asking GitHub about updates
 const UPDATE_CHECK_DELAY_MS = 3000;
 const NOTICE_MS = 3500;
-
-// Above this a saved position counts as finished, so playback restarts from the beginning
-const RESUME_LIMIT_PERCENT = 95;
+const UNDO_MS = 7000;
+// Pages that show the TV navigation rail; title and player pages are full screen
+const RAIL_VIEWS = ['home', 'movies', 'tv', 'watchlist', 'search', 'settings'];
+// Pages that open with full-bleed artwork behind the top bar
+const ART_VIEWS = ['home', 'title'];
 
 function ViewFallback() {
   return (
     <div className="view-fallback" role="status" aria-label="Loading">
-      <div className="player-spinner" />
+      <div className="spinner" />
     </div>
   );
 }
 
 export default function App() {
   const tvMode = isTv();
-  const [currentView, setCurrentView] = useState('home');
-  const [browseTabs, setBrowseTabs] = useState({ movies: 'popular', tv: 'popular' });
-  const [playing, setPlaying] = useState(null); // { item, start: { season, episode, resumeAt }, token }
-  const [detailTitle, setDetailTitle] = useState(null);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  // The address decides which page is showing: #/title/movie/tt123 is that title's page
+  const { route, idx, hash } = useRoute();
+  const view = route.name; // home | movies | tv | watchlist | title | player
+  const viewRef = useRef(view);
+  viewRef.current = view;
 
   const [theme, setTheme] = useState(getSavedTheme);
   const [settings, setSettings] = useState(getSettings);
@@ -63,12 +71,12 @@ export default function App() {
   const [update, setUpdate] = useState(null);
   const [isUpdateOpen, setIsUpdateOpen] = useState(false);
   const [notice, setNotice] = useState(null);
-  const currentViewRef = useRef(currentView);
-  currentViewRef.current = currentView;
 
-  const showNotice = useCallback((text) => {
-    setNotice(text);
-    setTimeout(() => setNotice(n => (n === text ? null : n)), NOTICE_MS);
+  /** A short message at the bottom of the screen, with an Undo button when `undo` is given. */
+  const showNotice = useCallback((text, undo = null) => {
+    const next = { text, undo };
+    setNotice(next);
+    setTimeout(() => setNotice(n => (n === next ? null : n)), undo ? UNDO_MS : NOTICE_MS);
   }, []);
 
   useEffect(() => {
@@ -78,7 +86,7 @@ export default function App() {
         if (!active || !info?.hasUpdate) return;
         setUpdate(info);
         // Never pop over a playing video; the navbar / rail button stays available
-        if (!info.isDismissed && currentViewRef.current !== 'player') setIsUpdateOpen(true);
+        if (!info.isDismissed && viewRef.current !== 'player') setIsUpdateOpen(true);
       });
     }, UPDATE_CHECK_DELAY_MS);
     return () => { active = false; clearTimeout(timer); };
@@ -91,7 +99,7 @@ export default function App() {
         setUpdate(info);
         setIsUpdateOpen(true);
       } else {
-        showNotice(`You're on the latest version (v${CURRENT_APP_VERSION})`);
+        showNotice("You're up to date");
       }
     } catch {
       showNotice("Couldn't check for updates. Check your connection.");
@@ -101,9 +109,9 @@ export default function App() {
 
   // ---- Theme & accent -------------------------------------------------------------------
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-theme', tvMode ? 'dark' : theme);
     saveTheme(theme);
-  }, [theme]);
+  }, [theme, tvMode]);
 
   useEffect(() => {
     const color = settings.accentColor;
@@ -113,41 +121,37 @@ export default function App() {
       document.documentElement.style.setProperty('--accent-rgb', `${r}, ${g}, ${b}`);
     }
     document.documentElement.style.setProperty('--accent-color', color);
-    document.documentElement.style.setProperty('--accent-glow', `${color}44`);
-    document.documentElement.style.setProperty('--accent-soft', `${color}16`);
   }, [settings.accentColor]);
 
   const updateSettings = useCallback((updates) => setSettings(saveSettings(updates)), []);
 
   // ---- Navigation -----------------------------------------------------------------------
-  // Remember where the player was opened from so Back returns there
-  const viewBeforePlayerRef = useRef('home');
-  const navigate = useCallback((view, tab) => {
-    if (view === 'movies' || view === 'tv') {
-      if (tab) setBrowseTabs(prev => ({ ...prev, [view]: tab }));
-    }
-    setCurrentView(view);
+  // New pages open at the top; going back returns to where the page was left
+  useEffect(() => {
+    applyNavigationScroll();
+  }, [idx, hash]);
+
+  const go = useCallback((name) => {
+    const reached = navigate({ name });
+    if (!reached) window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const leavePlayer = useCallback(() => setCurrentView(viewBeforePlayerRef.current || 'home'), []);
+  const openTitle = useCallback((item, episode = null) => {
+    if (!item?.key) return;
+    rememberTitle(item);
+    navigate(titleRoute(item, episode));
+  }, []);
+  const openEpisode = useCallback((ep) => openTitle(ep.show, ep), [openTitle]);
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [currentView]);
-
-  const closeDetail = useCallback(() => setDetailTitle(null), []);
-  const closeSearch = useCallback(() => setIsSearchOpen(false), []);
-  useBackHandler(isSearchOpen, closeSearch);
-  useBackHandler(Boolean(detailTitle), closeDetail);
   useBackHandler(isUpdateOpen, closeUpdate);
 
-  // Android hardware back button: overlays first, then player, then home, then exit
+  // Android hardware back button: overlays first, then one step back inside the app, then home, then exit
   useEffect(() => {
     let remove = null;
     CapApp.addListener('backButton', () => {
       if (handleBackPress()) return;
-      if (currentView === 'player') leavePlayer();
-      else if (currentView !== 'home') setCurrentView('home');
+      if (canGoBack()) window.history.back();
+      else if (viewRef.current !== 'home') navigate({ name: 'home' }, { replace: true });
       else CapApp.exitApp();
     })
       .then(handle => { remove = handle.remove; })
@@ -155,7 +159,7 @@ export default function App() {
         // Not running inside the native app
       });
     return () => { remove?.(); };
-  }, [currentView, leavePlayer]);
+  }, []);
 
   // Ctrl/Cmd+K or "/" opens search
   useEffect(() => {
@@ -163,7 +167,8 @@ export default function App() {
       const typing = ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName);
       if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
         e.preventDefault();
-        setIsSearchOpen(true);
+        if (viewRef.current === 'search') document.getElementById('search-input')?.focus();
+        else navigate({ name: 'search' });
       }
     };
     window.addEventListener('keydown', onKey);
@@ -171,182 +176,179 @@ export default function App() {
   }, []);
 
   // ---- Playback -------------------------------------------------------------------------
+  // Playing is a page too (#/watch/...). Where it starts (episode, resume position) is worked
+  // out here once and written into the address, so a reload or shared link starts the same way.
   const watch = useCallback((item, opts = {}) => {
     if (!item?.key) return;
-    const saved = getContinueWatching().find(e => e.key === item.key);
-    const canResume = saved && (saved.progressPercent || 0) < RESUME_LIMIT_PERCENT;
-    let start;
-    if (item.type === 'tv') {
-      if (opts.season != null) {
-        const sameEpisode = saved && saved.season === opts.season && saved.episode === opts.episode;
-        start = {
-          season: opts.season,
-          episode: opts.episode || 1,
-          resumeAt: opts.resumeAt ?? (sameEpisode && canResume ? saved.currentTime : 0),
-        };
-      } else if (saved?.season) {
-        start = { season: saved.season, episode: saved.episode, resumeAt: canResume ? saved.currentTime : 0 };
-      } else {
-        start = { season: 1, episode: 1, resumeAt: 0 };
-      }
-    } else {
-      start = { resumeAt: opts.resumeAt ?? (canResume ? saved.currentTime : 0) };
-    }
-    if (currentView !== 'player') viewBeforePlayerRef.current = currentView;
-    setDetailTitle(null);
-    setPlaying({ item, start, token: Date.now() });
-    setCurrentView('player');
-  }, [currentView]);
+    rememberTitle(item);
+    const start = resolveStart(item, opts);
+    navigate({
+      name: 'player',
+      type: item.type,
+      key: item.key,
+      ...(start.season != null ? { season: start.season, episode: start.episode } : {}),
+    });
+  }, []);
 
   const playEpisode = useCallback((ep) => watch(ep.show, { season: ep.season, episode: ep.episode }), [watch]);
 
   const resume = useCallback((entry) => watch(entry.item, {
     season: entry.season ?? undefined,
     episode: entry.episode ?? undefined,
-    resumeAt: (entry.progressPercent || 0) < RESUME_LIMIT_PERCENT ? entry.currentTime : 0,
   }), [watch]);
 
+  // One player session per history entry; changing episode inside it only rewrites the address
+  const playerItem = useMemo(
+    () => (view === 'player' ? titleFromRoute(route) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view, route.key, route.type, idx],
+  );
+  const playerStart = useMemo(
+    () => (playerItem ? resolveStart(playerItem, route) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [playerItem],
+  );
+  const onEpisodeChange = useCallback((ep) => {
+    navigate({ ...route, season: ep.season, episode: ep.episode }, { replace: true });
+  }, [route]);
+
   const handleProgress = useCallback((data) => setContinueWatching(updateContinueWatching(data)), []);
-  const handleRemoveContinue = useCallback((key) => setContinueWatching(removeContinueWatching(key)), []);
+  const undoContinue = useCallback((entries) => () => setContinueWatching(restoreContinueWatching(entries)), []);
+  const handleRemoveContinue = useCallback((key) => {
+    const entry = getContinueWatching().find(e => e.key === key);
+    setContinueWatching(removeContinueWatching(key));
+    if (entry) showNotice(`Removed ${entry.item.title}`, undoContinue([entry]));
+  }, [showNotice, undoContinue]);
+  const handleClearHistory = useCallback(() => {
+    const entries = getContinueWatching();
+    setContinueWatching(clearContinueWatching());
+    showNotice('Continue watching cleared', undoContinue(entries));
+  }, [showNotice, undoContinue]);
   const handleToggleWatchlist = useCallback((title) => setWatchlist(toggleWatchlist(title)), []);
+  const handleRemoveSaved = useCallback((title) => {
+    setWatchlist(toggleWatchlist(title));
+    showNotice(`Removed ${title.title}`, () => setWatchlist(restoreToWatchlist(title)));
+  }, [showNotice]);
   const isBookmarked = (key) => watchlist.some(t => t.key === key);
-  const openDetails = useCallback((title) => setDetailTitle(title), []);
+  const back = useCallback(() => goBack(), []);
 
   return (
-    <div className={`app-container view-${currentView}`}>
-      <OfflineBanner />
-      {!tvMode && (
-      <Navbar
-        currentView={currentView}
-        setCurrentView={navigate}
-        onOpenSearch={() => setIsSearchOpen(true)}
-        theme={theme}
-        setTheme={setTheme}
-        accentColor={settings.accentColor}
-        setAccentColor={(accentColor) => updateSettings({ accentColor })}
-        watchlistCount={watchlist.length}
-        update={update}
-        onOpenUpdate={() => setIsUpdateOpen(true)}
-        onCheckUpdates={checkForUpdatesNow}
-      />
-      )}
-
-      {tvMode && currentView !== 'player' && (
-        <TvSideNav
-          currentView={currentView}
-          setCurrentView={navigate}
-          onOpenSearch={() => setIsSearchOpen(true)}
+    <div className={`app-container view-${view}`}>
+      {!tvMode && view !== 'player' && (
+        <Navbar
+          currentView={view}
+          onGo={go}
+          overArt={ART_VIEWS.includes(view)}
+          onBack={view === 'title' ? back : null}
           update={update}
-          onOpenUpdate={() => (update ? setIsUpdateOpen(true) : checkForUpdatesNow())}
+          onOpenUpdate={() => setIsUpdateOpen(true)}
         />
       )}
 
+      {tvMode && RAIL_VIEWS.includes(view) && (
+        <TvSideNav currentView={view} onGo={go} update={update} onOpenUpdate={() => setIsUpdateOpen(true)} />
+      )}
+
       <main className="main-content">
-        {currentView === 'home' && tvMode && (
-          <TvHomeView continueWatching={continueWatching} onResume={resume} onViewDetails={openDetails} />
+        {view === 'home' && tvMode && (
+          <TvHomeView continueWatching={continueWatching} onResume={resume} onViewDetails={openTitle} />
         )}
 
-        {currentView === 'home' && !tvMode && (
+        {view === 'home' && !tvMode && (
           <HomeView
             continueWatching={continueWatching}
             onResume={resume}
             onRemoveContinueWatching={handleRemoveContinue}
             onWatch={watch}
             onPlayEpisode={playEpisode}
-            onViewDetails={openDetails}
-            onNavigate={navigate}
+            onOpenEpisode={openEpisode}
+            onViewDetails={openTitle}
           />
         )}
 
         <Suspense fallback={<ViewFallback />}>
-          {(currentView === 'movies' || currentView === 'tv') && (
+          {(view === 'movies' || view === 'tv') && (
             <BrowseView
-              key={currentView}
-              type={currentView === 'tv' ? 'tv' : 'movie'}
-              tab={browseTabs[currentView]}
-              onTabChange={(tab) => setBrowseTabs(prev => ({ ...prev, [currentView]: tab }))}
+              key={view}
+              type={view === 'tv' ? 'tv' : 'movie'}
+              tab={route.tab}
+              genre={route.genre || null}
+              onChange={(next) => navigate({ name: view, ...next }, { replace: true })}
               onWatch={watch}
-              onViewDetails={openDetails}
+              onViewDetails={openTitle}
             />
           )}
 
-          {currentView === 'watchlist' && (
-            <WatchlistView watchlist={watchlist} onWatch={watch} onViewDetails={openDetails} />
+          {view === 'watchlist' && (
+            <WatchlistView watchlist={watchlist} onWatch={watch} onViewDetails={openTitle} onRemove={handleRemoveSaved} />
           )}
 
-          {currentView === 'player' && playing && (
+          {view === 'search' && (
+            <SearchView key={idx} initialQuery={route.q} onWatch={watch} onViewDetails={openTitle} />
+          )}
+
+          {view === 'settings' && (
+            <SettingsView
+              theme={theme}
+              onTheme={setTheme}
+              settings={settings}
+              onSettings={updateSettings}
+              historyCount={continueWatching.length}
+              onClearHistory={handleClearHistory}
+              update={update}
+              onCheckUpdates={() => (update?.hasUpdate ? setIsUpdateOpen(true) : checkForUpdatesNow())}
+            />
+          )}
+
+          {(view === 'title' || (view === 'player' && !playerItem)) && (
+            <TitleView
+              key={`${route.key}-${idx}`}
+              route={route}
+              progress={continueWatching.find(e => e.key === route.key) || null}
+              isBookmarked={isBookmarked(route.key)}
+              onWatch={watch}
+              onToggleWatchlist={handleToggleWatchlist}
+              onViewDetails={openTitle}
+              onBack={back}
+            />
+          )}
+
+          {view === 'player' && playerItem && (
             <PlayerView
-              key={`${playing.item.key}-${playing.token}`}
-              item={playing.item}
-              start={playing.start}
+              key={`${route.key}-${idx}`}
+              item={playerItem}
+              start={playerStart}
               accentColor={settings.accentColor}
               autoNext={settings.autoNext}
               onToggleAutoNext={(autoNext) => updateSettings({ autoNext })}
-              onBack={leavePlayer}
+              onBack={back}
               onProgress={handleProgress}
               onToggleWatchlist={handleToggleWatchlist}
-              isBookmarked={isBookmarked(playing.item.key)}
-              onViewDetails={openDetails}
+              isBookmarked={isBookmarked(route.key)}
+              onViewDetails={openTitle}
+              onEpisodeChange={onEpisodeChange}
             />
           )}
         </Suspense>
       </main>
 
-      {!tvMode && (
-        <MobileBottomNav
-          currentView={currentView}
-          setCurrentView={navigate}
-          watchlistCount={watchlist.length}
-          onOpenSearch={() => setIsSearchOpen(true)}
-        />
-      )}
+      {!tvMode && view !== 'player' && <MobileBottomNav currentView={view} onGo={go} />}
 
       <Suspense fallback={null}>
-        {detailTitle && (
-          <DetailModal
-            title={detailTitle}
-            onClose={closeDetail}
-            onWatch={watch}
-            onToggleWatchlist={handleToggleWatchlist}
-            isBookmarked={isBookmarked(detailTitle.key)}
-            progress={continueWatching.find(e => e.key === detailTitle.key) || null}
-          />
-        )}
         {isUpdateOpen && update && <UpdateModal update={update} onClose={closeUpdate} />}
-        {isSearchOpen && (
-          <SearchModal onClose={closeSearch} onSelect={openDetails} onWatch={watch} />
-        )}
       </Suspense>
 
-      {notice && <div className="app-notice" role="status">{notice}</div>}
-
-      {!tvMode && (
-      <footer className="app-footer">
-        <div className="footer-inner">
-          <div className="footer-brand">
-            <div className="footer-logo">
-              <span className="footer-logo-accent">Cine</span>
-              <span>phile</span>
-            </div>
-            <p className="footer-tagline">Movies and TV shows, with your progress and watchlist saved on this device.</p>
-          </div>
-          <nav className="footer-nav" aria-label="Footer navigation">
-            <button type="button" onClick={() => navigate('home')}>Home</button>
-            <button type="button" onClick={() => navigate('movies')}>Movies</button>
-            <button type="button" onClick={() => navigate('tv')}>TV Shows</button>
-            <button type="button" onClick={() => navigate('watchlist')}>Watchlist</button>
-          </nav>
-          <div className="footer-meta">
-            {isNativeApp ? (
-              <button type="button" className="footer-link" onClick={checkForUpdatesNow}>v{CURRENT_APP_VERSION} · Check for updates</button>
-            ) : (
-              <a className="footer-link" href={LATEST_APK_URL}>Get the Android app (phones &amp; TV)</a>
+      <div className="status-stack">
+        <OfflineBanner />
+        {notice && (
+          <div className="app-notice" role="status">
+            <span>{notice.text}</span>
+            {notice.undo && (
+              <button type="button" onClick={() => { notice.undo(); setNotice(null); }}>Undo</button>
             )}
-            <p className="footer-credits">Streams via VidAPI · Metadata via Cinemeta</p>
           </div>
-        </div>
-      </footer>
-      )}
+        )}
+      </div>
     </div>
   );
 }

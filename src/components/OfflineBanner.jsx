@@ -20,8 +20,8 @@ export default function OfflineBanner() {
   if (online) return null;
   return (
     <div className="offline-banner" role="status" aria-live="polite">
-      <WifiOff size={14} />
-      <span>You're offline. Showing saved content; streaming needs a connection.</span>
+      <WifiOff size={16} aria-hidden="true" />
+      <span>You're offline. Saved lists still work, but videos won't play.</span>
     </div>
   );
 }

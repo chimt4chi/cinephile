@@ -414,3 +414,20 @@ export function buildEmbedUrl({ type, imdbId, tmdbId, season, episode, resumeAt,
   if (resumeAt > 5) params.set('resumeAt', String(Math.floor(resumeAt)));
   return `${PLAYER_BASE}/${path}?${params.toString()}`;
 }
+
+/** What is known about a title from its address alone (IMDb ids only). Details fill in the rest. */
+export function placeholderTitle(type, key) {
+  if (!isImdbId(key)) return null;
+  return {
+    key,
+    type,
+    imdbId: key,
+    tmdbId: null,
+    title: null,
+    year: null,
+    poster: metahubPoster(key),
+    backdrop: metahubBackdrop(key),
+    rating: null,
+    genres: [],
+  };
+}

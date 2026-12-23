@@ -1,35 +1,35 @@
 import React from 'react';
-import { Search, Home, Film, Tv, Bookmark, Sparkles, RefreshCw } from 'lucide-react';
+import { Download } from 'lucide-react';
+import { HOME, MOVIES, TV_SHOWS, WATCHLIST, SEARCH, SETTINGS } from '../services/navItems';
 
-const ITEMS = [
-  { view: 'search', label: 'Search', icon: Search },
-  { view: 'home', label: 'Home', icon: Home },
-  { view: 'movies', label: 'Movies', icon: Film },
-  { view: 'tv', label: 'TV Shows', icon: Tv },
-  { view: 'watchlist', label: 'My List', icon: Bookmark },
-];
+const ITEMS = [SEARCH, HOME, MOVIES, TV_SHOWS, WATCHLIST, SETTINGS];
 
 // Left navigation rail for TV: icons only, labels slide out while it holds focus
-export default function TvSideNav({ currentView, setCurrentView, onOpenSearch, update = null, onOpenUpdate }) {
-  const hasUpdate = Boolean(update?.hasUpdate);
+export default function TvSideNav({ currentView, onGo, update = null, onOpenUpdate }) {
   return (
-    <nav className="tv-rail" aria-label="Main navigation">
+    <nav className="tv-rail" aria-label="Main">
       {ITEMS.map(({ view, label, icon: Icon }) => (
         <button
           key={view}
           type="button"
           className={`tv-rail-item ${currentView === view ? 'active' : ''}`}
           aria-current={currentView === view ? 'page' : undefined}
-          onClick={() => (view === 'search' ? onOpenSearch() : setCurrentView(view))}
+          onClick={(e) => {
+            // Let go of focus so the rail closes and the new page's content takes it
+            e.currentTarget.blur();
+            onGo(view);
+          }}
         >
-          <Icon size={22} />
+          <Icon />
           <span className="tv-rail-label">{label}</span>
         </button>
       ))}
-      <button type="button" className={`tv-rail-item tv-rail-update ${hasUpdate ? 'has-update' : ''}`} onClick={onOpenUpdate}>
-        {hasUpdate ? <Sparkles size={22} /> : <RefreshCw size={20} />}
-        <span className="tv-rail-label">{hasUpdate ? `Update v${update.latestVersion}` : 'Check for updates'}</span>
-      </button>
+      {update?.hasUpdate && (
+        <button type="button" className="tv-rail-item has-update" onClick={onOpenUpdate}>
+          <Download />
+          <span className="tv-rail-label">Update app</span>
+        </button>
+      )}
     </nav>
   );
 }

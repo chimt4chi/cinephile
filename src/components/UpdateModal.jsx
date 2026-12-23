@@ -8,7 +8,7 @@ import {
   checkInstallPermission,
   installDownloadedUpdate,
 } from '../services/otaService';
-import { changelogLines } from '../services/updateCheck';
+import { changelogLines, friendlyUpdateError } from '../services/updateCheck';
 
 // idle -> (permission) -> downloading -> completed | error
 export default function UpdateModal({ update, onClose }) {
@@ -48,12 +48,12 @@ export default function UpdateModal({ update, onClose }) {
       });
       if (!update.isNative) onClose();
     } catch (err) {
-      const message = err?.message || 'The update could not be downloaded.';
-      if (/cancel/i.test(message)) {
+      if (/cancel/i.test(err?.message || '')) {
         setStatus('idle');
       } else {
+        console.warn('Update failed:', err);
         setStatus('error');
-        setError(message);
+        setError(friendlyUpdateError(err));
       }
     }
   };
@@ -155,7 +155,7 @@ export default function UpdateModal({ update, onClose }) {
             <CheckCircle2 size={34} className="update-ok-icon" />
             <p>Download verified. The Android installer should open now; if it doesn't, tap Install.</p>
             <div className="update-actions">
-              <button type="button" className="btn-primary" data-tv-autofocus onClick={() => installDownloadedUpdate().catch(e => { setStatus('error'); setError(e.message); })}>
+              <button type="button" className="btn-primary" data-tv-autofocus onClick={() => installDownloadedUpdate().catch(e => { console.warn('Install failed:', e); setStatus('error'); setError(friendlyUpdateError(e)); })}>
                 <Download size={16} />
                 <span>Install</span>
               </button>

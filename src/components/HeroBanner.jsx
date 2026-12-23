@@ -1,9 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Info, Star, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Play, Info, Star } from 'lucide-react';
+import RouteLink from './RouteLink';
+import TitleLogo from './TitleLogo';
+import Artwork from './Artwork';
+import { titleRoute } from '../services/routes';
 
-const AUTOPLAY_MS = 7000;
+const AUTOPLAY_MS = 9000;
 const SWIPE_MIN_PX = 50;
 
+/** Full-bleed featured titles. The thumbnails (dots on phones) pick one directly. */
 export default function HeroBanner({ featuredList = [], onWatch, onViewDetails }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -29,21 +34,19 @@ export default function HeroBanner({ featuredList = [], onWatch, onViewDetails }
       const img = new Image();
       img.src = next.backdrop;
     }
-    if (paused || !onScreen) return undefined;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (paused || !onScreen || still) return undefined;
     const timer = setTimeout(() => setCurrentIndex(prev => (prev + 1) % count), AUTOPLAY_MS);
     return () => clearTimeout(timer);
   }, [count, currentIndex, paused, onScreen, featuredList]);
 
   if (!count) return null;
 
-  const goTo = (delta) => setCurrentIndex(prev => (prev + delta + count) % count);
-
   const handleTouchStart = (e) => {
     const t = e.touches[0];
     touchStartRef.current = { x: t.clientX, y: t.clientY };
     setPaused(true);
   };
-
   const handleTouchEnd = (e) => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
@@ -52,94 +55,65 @@ export default function HeroBanner({ featuredList = [], onWatch, onViewDetails }
     const t = e.changedTouches[0];
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
-    if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy) * 1.5) goTo(dx < 0 ? 1 : -1);
+    if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      setCurrentIndex(prev => (prev + (dx < 0 ? 1 : -1) + count) % count);
+    }
   };
 
   const current = featuredList[currentIndex] || featuredList[0];
-  const metaParts = [current.type === 'tv' ? 'TV Series' : 'Movie', current.year, current.runtime].filter(Boolean);
+  const meta = [current.type === 'tv' ? 'Series' : 'Movie', current.year, current.runtime, ...(current.genres || []).slice(0, 2)].filter(Boolean);
 
   return (
     <section
       ref={heroRef}
-      className="hero-container"
-      aria-label="Featured titles"
+      className="hero on-screen"
+      aria-label="Featured"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onTouchCancel={() => { touchStartRef.current = null; setPaused(false); }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
     >
-      <img
-        key={current.key}
-        src={current.backdrop || current.poster}
-        alt=""
-        className={`hero-backdrop-img ${current.backdrop ? '' : 'is-poster'}`}
-        fetchPriority="high"
-        decoding="async"
-        draggable={false}
-      />
-      <div className="hero-gradient-overlay" />
+      <div className="screen-art" key={`art-${current.key}`}>
+        <Artwork sources={[current.backdrop, current.poster]} eager />
+      </div>
 
-      {count > 1 && (
-        <>
-          <button type="button" className="hero-arrow prev" onClick={() => goTo(-1)} aria-label="Previous featured title">
-            <ChevronLeft size={20} />
-          </button>
-          <button type="button" className="hero-arrow next" onClick={() => goTo(1)} aria-label="Next featured title">
-            <ChevronRight size={20} />
-          </button>
-        </>
-      )}
-
-      <div className="hero-content" key={current.key}>
-        <div className="hero-meta-badges">
-          <span className="badge badge-brand">
-            <Sparkles size={11} />
-            Trending #{currentIndex + 1}
-          </span>
-          {current.rating && (
-            <span className="badge badge-score">
-              <Star size={11} fill="currentColor" />
-              {current.rating}
-            </span>
-          )}
-          <span className="hero-meta-inline">{metaParts.join(' · ')}</span>
-        </div>
-
-        <h1 className="hero-title">{current.title}</h1>
-        {current.description && <p className="hero-synopsis">{current.description}</p>}
-
-        {current.genres?.length > 0 && (
-          <div className="hero-genres hide-on-mobile">
-            {current.genres.slice(0, 4).map(genre => (
-              <span key={genre} className="hero-genre-chip">{genre}</span>
-            ))}
+      <div className="hero-inner">
+        <div className="hero-content" key={current.key}>
+          <TitleLogo item={current} as="h1" />
+          <p className="meta-line">
+            {current.rating && <span className="score"><Star size={14} fill="currentColor" aria-hidden="true" />{current.rating}</span>}
+            {meta.map(m => <span key={m}>{m}</span>)}
+          </p>
+          {current.description && <p className="hero-synopsis">{current.description}</p>}
+          <div className="action-row">
+            <button type="button" className="btn-primary" onClick={() => onWatch(current)}>
+              <Play size={18} fill="currentColor" />
+              <span>Play</span>
+            </button>
+            <RouteLink to={titleRoute(current)} onNavigate={() => onViewDetails(current)} className="btn-secondary">
+              <Info size={18} />
+              <span>Details</span>
+            </RouteLink>
           </div>
-        )}
-
-        <div className="hero-actions">
-          <button type="button" className="btn-primary" onClick={() => onWatch(current)}>
-            <Play size={17} fill="currentColor" />
-            <span>Watch Now</span>
-          </button>
-          <button type="button" className="btn-secondary" onClick={() => onViewDetails(current)}>
-            <Info size={17} />
-            <span>More Info</span>
-          </button>
         </div>
 
         {count > 1 && (
-          <div className="hero-dots" role="tablist" aria-label="Featured titles">
+          <div className="hero-picker" role="group" aria-label="Choose a featured title">
             {featuredList.map((item, idx) => (
               <button
                 key={item.key}
                 type="button"
-                role="tab"
-                aria-selected={idx === currentIndex}
-                aria-label={`Show featured title ${idx + 1}`}
-                className={`hero-dot ${idx === currentIndex ? 'active' : ''} ${paused ? 'is-paused' : ''}`}
+                aria-pressed={idx === currentIndex}
+                aria-label={item.title}
+                title={item.title}
+                className={`hero-pick ${idx === currentIndex ? 'active' : ''}`}
                 onClick={() => setCurrentIndex(idx)}
-              />
+              >
+                <Artwork sources={[item.backdrop, item.poster]} label={item.title} />
+              </button>
             ))}
           </div>
         )}

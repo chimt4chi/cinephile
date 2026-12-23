@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Layers } from 'lucide-react';
 import { MOVIE_GENRES, CATALOGS, getCatalog } from '../services/api';
 import { useAsync } from '../services/useAsync';
 import TitleCard from './TitleCard';
 import SectionHeader from './SectionHeader';
+import Segmented from './Segmented';
 import CarouselRow, { CardRowSkeleton } from './CarouselRow';
+
+const TYPES = [{ id: 'movie', label: 'Movies' }, { id: 'tv', label: 'TV shows' }];
 
 export default function GenreSection({ onWatch, onViewDetails }) {
   const [type, setType] = useState('movie');
@@ -15,44 +17,24 @@ export default function GenreSection({ onWatch, onViewDetails }) {
   );
   const items = data || [];
 
-  const typeToggle = (
-    <div className="segmented" role="tablist" aria-label="Media type">
-      {[['movie', 'Movies'], ['tv', 'TV']].map(([id, label]) => (
-        <button
-          key={id}
-          type="button"
-          role="tab"
-          aria-selected={type === id}
-          className={`segmented-btn ${type === id ? 'active' : ''}`}
-          onClick={() => setType(id)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-
   return (
     <section className="section-wrapper">
-      <SectionHeader title="Browse by Genre" icon={Layers} subtitle={`Popular in ${genre}`} action={typeToggle} />
-      <div className="genre-pills-wrap" role="tablist" aria-label="Genres">
+      <SectionHeader
+        title="Genres"
+        to={{ name: type === 'tv' ? 'tv' : 'movies', genre }}
+        action={<Segmented options={TYPES} value={type} onChange={setType} label="Movies or TV shows" />}
+      />
+      <div className="chip-row bleed" role="group" aria-label="Genres">
         {MOVIE_GENRES.map(g => (
-          <button
-            key={g}
-            type="button"
-            role="tab"
-            aria-selected={genre === g}
-            className={`genre-pill ${genre === g ? 'active' : ''}`}
-            onClick={() => setGenre(g)}
-          >
+          <button key={g} type="button" aria-pressed={genre === g} className={`chip ${genre === g ? 'active' : ''}`} onClick={() => setGenre(g)}>
             {g}
           </button>
         ))}
       </div>
       {/* Keep the previous row dimmed while switching to avoid a layout jump */}
       {loading && items.length === 0 ? <CardRowSkeleton /> : (
-        <div className={`carousel-fade-wrap ${loading ? 'is-loading' : ''}`}>
-          <CarouselRow label={`${genre} titles`}>
+        <div className={loading ? 'is-refreshing' : undefined}>
+          <CarouselRow key={`${type}-${genre}`} label={`${genre} titles`}>
             {items.map(item => (
               <TitleCard key={item.key} item={item} onWatch={onWatch} onViewDetails={onViewDetails} />
             ))}

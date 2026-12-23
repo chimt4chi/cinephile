@@ -40,14 +40,14 @@ export default function CarouselRow({ children, className = '', label = 'Title l
   const scrollBy = (dir) => {
     const el = rowRef.current;
     if (!el) return;
-    el.scrollBy({ left: dir * Math.max(280, el.clientWidth * 0.78), behavior: 'smooth' });
+    el.scrollBy({ left: dir * Math.max(280, el.clientWidth * 0.8), behavior: 'smooth' });
   };
 
   return (
-    <div className="carousel-wrap" role="region" aria-label={label}>
+    <div className="carousel-wrap" role="group" aria-label={label}>
       {scrollState.left && (
         <button type="button" className="carousel-arrow prev" onClick={() => scrollBy(-1)} aria-label="Scroll left">
-          <ChevronLeft size={18} />
+          <ChevronLeft size={24} />
         </button>
       )}
       <div ref={rowRef} className={`carousel-row ${className}`}>
@@ -55,7 +55,7 @@ export default function CarouselRow({ children, className = '', label = 'Title l
       </div>
       {scrollState.right && (
         <button type="button" className="carousel-arrow next" onClick={() => scrollBy(1)} aria-label="Scroll right">
-          <ChevronRight size={18} />
+          <ChevronRight size={24} />
         </button>
       )}
     </div>
@@ -63,7 +63,7 @@ export default function CarouselRow({ children, className = '', label = 'Title l
 }
 
 /** Shimmer placeholders matching horizontal poster carousels. */
-export function CardRowSkeleton({ count = 7, wide = false }) {
+export function CardRowSkeleton({ count = 10, wide = false }) {
   return (
     <div className="carousel-row" aria-hidden="true">
       {Array.from({ length: count }).map((_, i) => (
@@ -74,7 +74,7 @@ export function CardRowSkeleton({ count = 7, wide = false }) {
 }
 
 /** Shimmer placeholders matching multi-column grid views. */
-export function CardGridSkeleton({ count = 12 }) {
+export function CardGridSkeleton({ count = 18 }) {
   return (
     <div className="title-grid" aria-hidden="true">
       {Array.from({ length: count }).map((_, i) => (
