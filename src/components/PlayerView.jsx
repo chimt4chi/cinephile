@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { ArrowLeft, Check, Info, Play, Plus, Repeat, SkipBack, SkipForward } from 'lucide-react';
+import { ArrowLeft, Captions, Check, Info, Play, Plus, Repeat, SkipBack, SkipForward, SlidersHorizontal } from 'lucide-react';
 import { buildEmbedUrl, getDetails } from '../services/api';
 import { isTv } from '../services/tv';
-import { isNativeApp, setKeepAwake, setRemoteMode, engagePlayer, onRemoteKey } from '../services/native';
+import { isNativeApp, setKeepAwake, setPlayerControls, setRemoteMode, engagePlayer, onRemoteKey } from '../services/native';
+import { playerControlsState, sendPlayerKey } from '../services/playerControls';
 import { useBackHandler } from '../services/backStack';
 import { episodeCode } from '../services/format';
 import { titleRoute } from '../services/routes';
@@ -12,6 +13,9 @@ import Toggle from './Toggle';
 
 // If the player never reports in, still give it remote focus after this long
 const ENGAGE_FALLBACK_MS = 5000;
+// Back must never get stuck on a player that stopped answering
+const CONTROLS_REPLY_MS = 500;
+const PREVIEW_KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'back' };
 
 const toNumber = (v) => {
   const n = Number(v);
@@ -51,8 +55,13 @@ export default function PlayerView({
   const [current, setCurrent] = useState(() => (isShow ? { season: start.season || 1, episode: start.episode || 1 } : null));
   // Resume position applies to the first load only; switching episodes starts at 0
   const [resumeAt, setResumeAt] = useState(start.resumeAt || 0);
-  // TV: side panel with episodes and actions, opened from the remote (Up / Down / Menu)
+  // TV: side panel with episodes and actions, opened from the remote (Up / Menu)
   const [panelOpen, setPanelOpen] = useState(false);
+  // TV: the player's own buttons (Down). Ready once player-frame.js answers from inside it.
+  const [controlsReady, setControlsReady] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const controlsFrame = useRef(null);
+  const controlsReply = useRef(0);
   const iframeRef = useRef(null);
   const engagedRef = useRef(false);
 
@@ -94,7 +103,7 @@ export default function PlayerView({
 
   // Latest values for long-lived listeners, without re-subscribing every render
   const latest = useRef({});
-  latest.current = { details, current, autoNext, nextEp, prevEp, onProgress, goToEpisode, panelOpen, onEpisodeChange };
+  latest.current = { details, current, autoNext, nextEp, prevEp, onProgress, goToEpisode, panelOpen, controlsReady, controlsOpen, onEpisodeChange };
 
   // Record "started watching" immediately so the title shows in Continue Watching.
   // A player opened from a bare address only knows the title's name once details arrive.
@@ -112,6 +121,9 @@ export default function PlayerView({
   // A new source needs to be focused by the remote again
   useEffect(() => {
     engagedRef.current = false;
+    controlsFrame.current = null;
+    setControlsReady(false);
+    setControlsOpen(false);
   }, [src]);
 
   const engage = useCallback(() => {
@@ -153,29 +165,74 @@ export default function PlayerView({
     return () => { setRemoteMode(false); };
   }, [tvMode, panelOpen, src]);
 
+  // The player's own buttons: keys are forwarded into its frame, which reports back
   useEffect(() => {
     if (!tvMode) return undefined;
-    return onRemoteKey((key) => {
-      const { prevEp: prev, nextEp: next, goToEpisode: go } = latest.current;
-      if (key === 'menu') setPanelOpen(true);
-      else if (key === 'next') go(next);
-      else if (key === 'previous') go(prev);
-    });
+    const onMessage = (event) => {
+      const state = playerControlsState(event, iframeRef.current?.contentWindow);
+      if (!state) return;
+      clearTimeout(controlsReply.current);
+      if (state === 'ready') {
+        controlsFrame.current = event.source;
+        setControlsReady(true);
+      }
+      setControlsOpen(state === 'open' && !latest.current.panelOpen);
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      clearTimeout(controlsReply.current);
+    };
   }, [tvMode]);
 
-  // Browser preview of TV mode (?tv=1): no native remote, so Up/Down open the panel here
+  const sendControl = useCallback((key) => {
+    clearTimeout(controlsReply.current);
+    controlsReply.current = setTimeout(() => setControlsOpen(false), CONTROLS_REPLY_MS);
+    sendPlayerKey(controlsFrame.current, key);
+  }, []);
+
+  useEffect(() => {
+    if (!controlsOpen) return undefined;
+    setPlayerControls(true);
+    return () => { setPlayerControls(false); };
+  }, [controlsOpen]);
+
+  /** Opens one of the player's menus from the app's panel. */
+  const openPlayerMenu = (name) => {
+    latest.current.panelOpen = false;
+    setPanelOpen(false);
+    sendControl(name);
+  };
+
+  const handleRemote = useCallback((key) => {
+    const { prevEp: prev, nextEp: next, goToEpisode: go, controlsReady: ready, controlsOpen: open } = latest.current;
+    if (key === 'next') go(next);
+    else if (key === 'previous') go(prev);
+    else if (key === 'menu') {
+      if (open) sendControl('back');
+      setPanelOpen(true);
+    } else if (open) sendControl(key);
+    else if (key === 'down' && ready) sendControl('open');
+    else if (key === 'up' || key === 'down') setPanelOpen(true);
+  }, [sendControl]);
+
+  useEffect(() => (tvMode ? onRemoteKey(handleRemote) : undefined), [tvMode, handleRemote]);
+
+  // Browser preview of TV mode (?tv=1): no native remote, so its keys are read here
   useEffect(() => {
     if (!tvMode || isNativeApp || panelOpen) return undefined;
     const onKey = (e) => {
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        setPanelOpen(true);
-      }
+      const key = PREVIEW_KEYS[e.key];
+      if (!key || (!latest.current.controlsOpen && key !== 'up' && key !== 'down')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      handleRemote(key);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [tvMode, panelOpen]);
+  }, [tvMode, panelOpen, handleRemote]);
 
+  useBackHandler(controlsOpen, () => sendControl('back'));
   useBackHandler(tvMode && panelOpen, () => setPanelOpen(false));
 
   const onFrameLoad = () => {
@@ -230,6 +287,18 @@ export default function PlayerView({
                 <Play size={18} fill="currentColor" />
                 <span>Back to video</span>
               </button>
+              {controlsReady && (
+                <>
+                  <button type="button" className="tv-action" onClick={() => openPlayerMenu('subtitles')}>
+                    <Captions size={18} />
+                    <span>Subtitles</span>
+                  </button>
+                  <button type="button" className="tv-action" onClick={() => openPlayerMenu('quality')}>
+                    <SlidersHorizontal size={18} />
+                    <span>Video quality</span>
+                  </button>
+                </>
+              )}
               {isShow && (
                 <>
                   <button type="button" className="tv-action" disabled={!nextEp} onClick={() => goToEpisode(nextEp)}>
@@ -265,7 +334,7 @@ export default function PlayerView({
                 <EpisodePicker compact episodes={episodes} active={current} onSelect={goToEpisode} />
               </div>
             )}
-            <p className="tv-player-hint">While watching: OK plays or pauses, left and right skip 10 seconds, up or down opens this menu, Back exits.</p>
+            <p className="tv-player-hint">While watching: OK plays or pauses, left and right skip 10 seconds, {controlsReady ? "down goes to the player's buttons, up opens this menu" : 'up or down opens this menu'}, Back exits.</p>
           </aside>
         )
       ) : (

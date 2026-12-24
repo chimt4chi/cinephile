@@ -20,10 +20,18 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import com.getcapacitor.Logger;
 import com.getcapacitor.PluginHandle;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 
 public class MainActivity extends BridgeActivity {
 
@@ -40,6 +48,8 @@ public class MainActivity extends BridgeActivity {
     // arrows = seek). Keys only reach it once it has focus, which needs a tap inside it.
     private boolean remoteMode = false;
     private boolean engaged = false;
+    // The highlight is on the player's own buttons: the page gets every key
+    private boolean playerControls = false;
     private float tapX = 0f;
     private float tapY = 0f;
 
@@ -59,6 +69,8 @@ public class MainActivity extends BridgeActivity {
         // Ad popups: no new windows, and window.open can't fire on its own
         settings.setSupportMultipleWindows(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
+
+        addPlayerScript(webView);
 
         // Registered after Capacitor's App plugin, so it wins while fullscreen is showing
         fullscreenBack = new OnBackPressedCallback(false) {
@@ -131,8 +143,34 @@ public class MainActivity extends BridgeActivity {
     // ------------------------------------------------------------------------------------
     // TV remote
     // ------------------------------------------------------------------------------------
+
+    /**
+     * Adds player-frame.js to embedded frames: it hides text laid over the video and lets the TV
+     * remote reach the player's own buttons.
+     * The player moves between domains, hence "*"; the script stays idle in every other frame.
+     * Without support (very old WebView) the text stays and Down opens the app's menu instead.
+     */
+    private void addPlayerScript(WebView webView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+        try (InputStream in = getAssets().open("public/player-frame.js")) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+            String script = new String(out.toByteArray(), StandardCharsets.UTF_8);
+            WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton("*"));
+        } catch (IOException e) {
+            Logger.error("Player script missing", e);
+        }
+    }
+
+    void setPlayerControls(boolean enabled) {
+        playerControls = enabled;
+    }
+
     void setRemoteMode(boolean enabled, float x, float y) {
         remoteMode = enabled;
+        playerControls = false;
         engaged = false;
         tapX = x;
         tapY = y;
@@ -172,12 +210,34 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private static String controlKey(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: return "up";
+            case KeyEvent.KEYCODE_DPAD_DOWN: return "down";
+            case KeyEvent.KEYCODE_DPAD_LEFT: return "left";
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return "right";
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER: return "ok";
+            default: return null;
+        }
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (!remoteMode) return super.dispatchKeyEvent(event);
 
         final int code = event.getKeyCode();
         final boolean firstDown = event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0;
+
+        if (playerControls) {
+            String key = controlKey(code);
+            if (key != null) {
+                // Holding a direction keeps moving; holding OK presses once
+                if (event.getAction() == KeyEvent.ACTION_DOWN && (firstDown || !"ok".equals(key))) emitRemoteKey(key);
+                return true;
+            }
+        }
 
         switch (code) {
             // OK / play-pause: focus the player first, then toggle playback with its space shortcut
@@ -206,9 +266,13 @@ public class MainActivity extends BridgeActivity {
                     event.getAction(), mapped, event.getRepeatCount()));
             }
 
-            // Up / down open the app's own controls (episodes, next, details)
+            // Up opens the app's menu (episodes, details), down the player's own buttons
             case KeyEvent.KEYCODE_DPAD_UP:
+                if (firstDown) emitRemoteKey("up");
+                return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (firstDown) emitRemoteKey("down");
+                return true;
             case KeyEvent.KEYCODE_MENU:
                 if (firstDown) emitRemoteKey("menu");
                 return true;

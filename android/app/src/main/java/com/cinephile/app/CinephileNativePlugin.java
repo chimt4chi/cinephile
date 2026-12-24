@@ -16,7 +16,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * - getDeviceInfo: is this an Android TV / Google TV device
  * - setKeepAwake: keep the screen on while the player is open
  * - setRemoteMode / engagePlayer: route the TV remote into the embedded player (see MainActivity)
- * Emits "remoteKey" events for remote buttons the player itself doesn't use.
+ * - setPlayerControls: send every remote key to the page, which moves through the player's buttons
+ * Emits "remoteKey" events for remote buttons the page handles.
  */
 @CapacitorPlugin(name = "CinephileNative")
 public class CinephileNativePlugin extends Plugin {
@@ -72,6 +73,18 @@ public class CinephileNativePlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             if (getActivity() instanceof MainActivity) {
                 ((MainActivity) getActivity()).engagePlayer();
+            }
+            call.resolve();
+        });
+    }
+
+    /** While on, directions and OK are reported to the page instead of playing or seeking. */
+    @PluginMethod
+    public void setPlayerControls(PluginCall call) {
+        final boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        getActivity().runOnUiThread(() -> {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).setPlayerControls(enabled);
             }
             call.resolve();
         });

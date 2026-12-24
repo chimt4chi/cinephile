@@ -1,5 +1,5 @@
 // Cinephile for Windows: shows the built web app (dist/) in its own window.
-import { app, BrowserWindow, Menu, ipcMain, nativeTheme, protocol, screen, session, shell } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, nativeTheme, protocol, screen, session, shell, webFrameMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { APP_ORIGIN, APP_SCHEME, isAppUrl, isExternalAllowed, resolveAppFile } from './guard.js';
@@ -18,6 +18,8 @@ const MIME = {
 };
 // What the page and the embedded player may use; camera, notifications etc. are refused
 const PERMISSIONS = new Set(['fullscreen', 'mediaKeySystem']);
+
+const playerScript = fs.readFileSync(path.join(DIST, 'player-frame.js'), 'utf8');
 
 let win = null;
 
@@ -123,6 +125,13 @@ function createWindow() {
   });
   webContents.on('will-redirect', (event) => {
     if (event.isMainFrame && !isAppUrl(event.url)) event.preventDefault();
+  });
+
+  // Hides text the player lays over the video (see public/player-frame.js). The player moves
+  // between domains, so every embedded frame gets it; it does nothing where there is no video.
+  webContents.on('did-frame-navigate', (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
+    if (isMainFrame) return;
+    webFrameMain.fromId(processId, routingId)?.executeJavaScript(playerScript).catch(() => {});
   });
 
   win.loadURL(`${APP_ORIGIN}/`);

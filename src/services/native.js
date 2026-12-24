@@ -35,7 +35,10 @@ export function setRemoteMode(enabled, el = null) {
 /** Gives the embedded player keyboard focus so the remote reaches it. */
 export const engagePlayer = () => call(() => CinephileNative.engagePlayer());
 
-/** Subscribes to remote buttons the player doesn't use: 'menu' | 'next' | 'previous'. */
+/** While enabled, every direction and OK arrive as "remoteKey" events, for the player's buttons. */
+export const setPlayerControls = (enabled) => call(() => CinephileNative.setPlayerControls({ enabled }));
+
+/** Subscribes to remote buttons: 'up' | 'down' | 'left' | 'right' | 'ok' | 'menu' | 'next' | 'previous'. */
 export function onRemoteKey(handler) {
   if (!isNativeApp) return () => {};
   const pending = CinephileNative.addListener('remoteKey', (e) => handler(e?.key));
