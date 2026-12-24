@@ -3,6 +3,7 @@
 export const GITHUB_REPO = 'chimt4chi/cinephile';
 // The release workflow uploads the APK under this fixed name, so "latest" links never change
 export const APK_ASSET_NAME = 'Cinephile.apk';
+export const WINDOWS_ASSET_NAME = 'Cinephile-Setup.exe';
 export const LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/${APK_ASSET_NAME}`;
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 
@@ -28,19 +29,21 @@ export function formatBytes(bytes) {
 const OFFICIAL_ASSET_PREFIX = `https://github.com/${GITHUB_REPO}/releases/download/`;
 
 /**
- * Turns a GitHub "latest release" response into update info, or null if it has no usable APK.
+ * Turns a GitHub "latest release" response into update info, or null if it has no usable file for this
+ * platform (`assetName`: the APK, or the Windows installer).
  * Only assets of this repo are accepted; the native updater enforces the same rule.
  */
-export function parseRelease(release, installedVersion) {
+export function parseRelease(release, installedVersion, assetName = APK_ASSET_NAME) {
   if (!release || release.draft || release.prerelease) return null;
   const tag = String(release.tag_name || '');
   const latestVersion = tag.replace(/^v/i, '').trim();
   if (!latestVersion) return null;
 
   const assets = Array.isArray(release.assets) ? release.assets : [];
-  const apk = assets.find(a => a?.name === APK_ASSET_NAME)
-    || assets.find(a => String(a?.name || '').toLowerCase().endsWith('.apk'));
-  const downloadUrl = apk?.browser_download_url;
+  const asset = assets.find(a => a?.name === assetName)
+    || (assetName === APK_ASSET_NAME && assets.find(a => String(a?.name || '').toLowerCase().endsWith('.apk')))
+    || null;
+  const downloadUrl = asset?.browser_download_url;
   if (!downloadUrl || !downloadUrl.startsWith(OFFICIAL_ASSET_PREFIX)) return null;
 
   return {
@@ -53,8 +56,8 @@ export function parseRelease(release, installedVersion) {
     publishedAt: release.published_at || null,
     downloadUrl,
     // GitHub publishes "sha256:<hex>" for uploaded assets
-    sha256: typeof apk.digest === 'string' ? apk.digest : null,
-    apkSize: formatBytes(apk.size),
+    sha256: typeof asset.digest === 'string' ? asset.digest : null,
+    size: formatBytes(asset.size),
     releaseUrl: release.html_url || `https://github.com/${GITHUB_REPO}/releases/tag/${tag}`,
   };
 }
@@ -68,7 +71,7 @@ export function friendlyUpdateError(raw) {
   if (/checksum|not a valid apk|untrusted|official/i.test(text)) {
     return 'The download could not be verified. Please try again.';
   }
-  if (/http|timed? ?out|network|resolve|connect|redirect|unable to/i.test(text)) {
+  if (/http|timed? ?out|network|fetch failed|resolve|connect|redirect|unable to/i.test(text)) {
     return "Couldn't download the update. Check your connection and try again.";
   }
   return "The update couldn't be installed. Please try again.";

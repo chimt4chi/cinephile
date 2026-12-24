@@ -1,4 +1,4 @@
-name: Release Android app
+name: Release apps
 
 # Push a tag like v1.2.0 (scripts/release.ps1 does it) to build, sign and publish a release.
 # Installed apps find it through the GitHub "latest release" API and update themselves.
@@ -16,8 +16,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  windows:
+    name: Build Windows installer
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:pc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Cinephile-Setup
+          path: release/Cinephile-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  # Publishes both files together, so installed apps never see a release without theirs
   release:
     name: Build, sign and publish
+    needs: windows
     runs-on: ubuntu-latest
     env:
       CINEPHILE_KEYSTORE_PASSWORD: ${{ secrets.CINEPHILE_KEYSTORE_PASSWORD }}
@@ -97,6 +119,10 @@ jobs:
           path: Cinephile.apk
           retention-days: 30
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: Cinephile-Setup
+
       - name: Write release notes
         if: env.IS_TAG == 'true'
         env:
@@ -111,9 +137,12 @@ jobs:
             echo "<!-- end-notes -->"
             echo "## Install"
             echo "Download **Cinephile.apk** below. One APK for Android phones, tablets and Android TV / Google TV."
+            echo "On a Windows PC, download **Cinephile-Setup.exe** and run it."
             echo "Already installed? The app offers this update itself."
             echo
-            echo "SHA-256: \`$SHA256\`"
+            echo "SHA-256 (Cinephile.apk): \`$SHA256\`"
+            echo
+            echo "SHA-256 (Cinephile-Setup.exe): \`$(sha256sum Cinephile-Setup.exe | awk '{print $1}')\`"
           } > notes.md
           cat notes.md
 
@@ -124,7 +153,9 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: Cinephile ${{ github.ref_name }}
           body_path: notes.md
-          files: Cinephile.apk
+          files: |
+            Cinephile.apk
+            Cinephile-Setup.exe
           draft: false
           prerelease: false
           make_latest: true

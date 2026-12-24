@@ -3,9 +3,8 @@ import { Check } from 'lucide-react';
 import Segmented from '../components/Segmented';
 import Toggle from '../components/Toggle';
 import { ACCENT_COLORS } from '../services/accents';
-import { CURRENT_APP_VERSION, getInstalledVersion } from '../services/otaService';
+import { CURRENT_APP_VERSION, canSelfUpdate, getInstalledVersion } from '../services/otaService';
 import { LATEST_APK_URL } from '../services/updateCheck';
-import { isNativeApp } from '../services/native';
 import { isTv } from '../services/tv';
 
 const THEMES = [{ id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }];
@@ -68,7 +67,7 @@ export default function SettingsView({ theme, onTheme, settings, onSettings, his
       </Setting>
 
       <Setting title="Cinephile" text={`Version ${version}`}>
-        {isNativeApp ? (
+        {canSelfUpdate ? (
           <button type="button" className={update?.hasUpdate ? 'btn-primary' : 'btn-secondary'} onClick={onCheckUpdates}>
             {update?.hasUpdate ? `Update to ${update.latestVersion}` : 'Check for updates'}
           </button>

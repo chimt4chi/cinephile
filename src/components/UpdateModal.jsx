@@ -13,7 +13,7 @@ import { changelogLines, friendlyUpdateError } from '../services/updateCheck';
 // idle -> (permission) -> downloading -> completed | error
 export default function UpdateModal({ update, onClose }) {
   const [status, setStatus] = useState('idle');
-  const [progress, setProgress] = useState({ progress: 0, downloaded: '0 KB', total: update.apkSize, speed: null });
+  const [progress, setProgress] = useState({ progress: 0, downloaded: '0 KB', total: update.size, speed: null });
   const [error, setError] = useState('');
   const busy = status === 'downloading';
 
@@ -46,7 +46,7 @@ export default function UpdateModal({ update, onClose }) {
           setStatus('idle');
         }
       });
-      if (!update.isNative) onClose();
+      if (!update.isNative && !update.isDesktop) onClose();
     } catch (err) {
       if (/cancel/i.test(err?.message || '')) {
         setStatus('idle');
@@ -85,7 +85,7 @@ export default function UpdateModal({ update, onClose }) {
           <span className="badge">v{update.currentVersion}</span>
           <ArrowRight size={15} />
           <span className="badge badge-brand">v{update.latestVersion}</span>
-          {update.apkSize && <span className="update-size">{update.apkSize}</span>}
+          {update.size && <span className="update-size">{update.size}</span>}
         </div>
 
         {status === 'idle' && (
@@ -105,7 +105,7 @@ export default function UpdateModal({ update, onClose }) {
             <div className="update-actions">
               <button type="button" className="btn-primary" data-tv-autofocus onClick={() => start()}>
                 <Download size={16} />
-                <span>{update.isNative ? 'Update now' : 'Download APK'}</span>
+                <span>{update.isNative || update.isDesktop ? 'Update now' : 'Download APK'}</span>
               </button>
               <button type="button" className="btn-secondary" onClick={later}>Remind me later</button>
             </div>
@@ -153,13 +153,17 @@ export default function UpdateModal({ update, onClose }) {
         {status === 'completed' && (
           <div className="update-panel update-center">
             <CheckCircle2 size={34} className="update-ok-icon" />
-            <p>Download verified. The Android installer should open now; if it doesn't, tap Install.</p>
+            <p>
+              {update.isDesktop
+                ? 'The update is ready. Cinephile will close, update and open again.'
+                : "Download verified. The Android installer should open now; if it doesn't, tap Install."}
+            </p>
             <div className="update-actions">
               <button type="button" className="btn-primary" data-tv-autofocus onClick={() => installDownloadedUpdate().catch(e => { console.warn('Install failed:', e); setStatus('error'); setError(friendlyUpdateError(e)); })}>
-                <Download size={16} />
-                <span>Install</span>
+                {update.isDesktop ? <RefreshCw size={16} /> : <Download size={16} />}
+                <span>{update.isDesktop ? 'Restart and update' : 'Install'}</span>
               </button>
-              <button type="button" className="btn-secondary" onClick={onClose}>Close</button>
+              <button type="button" className="btn-secondary" onClick={onClose}>{update.isDesktop ? 'Not now' : 'Close'}</button>
             </div>
           </div>
         )}

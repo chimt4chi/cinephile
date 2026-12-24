@@ -94,6 +94,13 @@ $cineWidth = $g.MeasureString("Cine", $font, 1000, [System.Drawing.StringFormat]
 $g.DrawString("phile", $font, (New-Object System.Drawing.SolidBrush($gold)), (250 + $cineWidth + 4), 180, $fmt)
 Save $c[0] $g "$res\drawable-xhdpi\tv_banner.png"
 
+# Windows app icon (electron-builder turns it into an .ico)
+$c = New-Canvas 512 512; $g = $c[1]
+$p = New-Object System.Drawing.Drawing2D.GraphicsPath; Add-RoundRect $p 0 0 512 512 112
+$g.FillPath((New-Object System.Drawing.SolidBrush($bg)), $p)
+Draw-Emblem $g 56 56 400
+Save $c[0] $g "electron\icon.png"
+
 # Splash/launch background colour behind the adaptive icon
 Set-Content -Path "$res\values\ic_launcher_background.xml" -Value @"
 <?xml version="1.0" encoding="utf-8"?>

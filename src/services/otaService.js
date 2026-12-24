@@ -1,10 +1,13 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { LATEST_RELEASE_API, parseRelease, formatBytes } from './updateCheck';
+import { APK_ASSET_NAME, LATEST_RELEASE_API, WINDOWS_ASSET_NAME, parseRelease, formatBytes } from './updateCheck';
+import { desktop, isDesktopApp } from './desktop';
 
 // Native side: OtaUpdaterPlugin.java
 const OtaUpdater = registerPlugin('OtaUpdater');
 const isNative = Capacitor.isNativePlatform();
+// Apps that can replace themselves; the website is always current
+export const canSelfUpdate = isNative || isDesktopApp;
 
 // eslint-disable-next-line no-undef
 export const CURRENT_APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
@@ -32,12 +35,13 @@ export async function getInstalledVersion() {
 }
 
 /**
- * Asks GitHub for the latest release. Updates only apply to the Android app; the web build is
- * always current. Returns null when there is nothing to show (web, throttled, offline, no APK).
+ * Asks GitHub for the latest release. Updates only apply to the installed apps; the web build
+ * is always current. Returns null when there is nothing to show (web, throttled, offline, no
+ * file for this platform).
  * With `force`, ignores throttling and dismissals and throws on network errors.
  */
 export async function checkForAppUpdate({ force = false } = {}) {
-  if (!isNative && !force) return null;
+  if (!canSelfUpdate && !force) return null;
   const now = Date.now();
   if (!force && now - readNumber(KEYS.LAST_CHECK) < AUTO_CHECK_INTERVAL_MS) return null;
 
@@ -53,11 +57,11 @@ export async function checkForAppUpdate({ force = false } = {}) {
   }
   localStorage.setItem(KEYS.LAST_CHECK, String(now));
 
-  const info = parseRelease(release, await getInstalledVersion());
+  const info = parseRelease(release, await getInstalledVersion(), isDesktopApp ? WINDOWS_ASSET_NAME : APK_ASSET_NAME);
   if (!info) return null;
   const dismissed = localStorage.getItem(KEYS.DISMISSED_VERSION) === info.latestVersion
     && now - readNumber(KEYS.DISMISSED_AT) < DISMISS_FOR_MS;
-  return { ...info, isNative, isDismissed: !force && dismissed };
+  return { ...info, isNative, isDesktop: isDesktopApp, isDismissed: !force && dismissed };
 }
 
 export function dismissUpdateForNow(version) {
@@ -81,24 +85,34 @@ export async function openInstallSettings() {
 }
 
 /**
- * Downloads, verifies and opens the system installer for the update.
+ * Downloads and verifies the update. Android then opens the system installer; on Windows the
+ * user restarts the app when ready (installDownloadedUpdate).
  * `onProgress` receives { status, progress, downloaded, total, speed, error }.
  */
 export async function downloadAndInstall(update, onProgress) {
+  const report = (e) => onProgress?.({
+    status: e.status,
+    progress: e.progress ?? 0,
+    downloaded: formatBytes(e.downloadedBytes) || '0 KB',
+    total: formatBytes(e.totalBytes),
+    speed: e.bytesPerSec ? `${formatBytes(e.bytesPerSec)}/s` : null,
+    error: e.error,
+  });
+  if (isDesktopApp) {
+    const stop = desktop.onUpdateProgress(e => report({ ...e, status: 'downloading' }));
+    try {
+      await desktop.downloadUpdate();
+      report({ status: 'completed', progress: 100 });
+    } finally {
+      stop();
+    }
+    return;
+  }
   if (!isNative) {
     window.location.href = update.downloadUrl;
     return;
   }
-  const listener = await OtaUpdater.addListener('downloadProgress', (e) => {
-    onProgress?.({
-      status: e.status,
-      progress: e.progress ?? 0,
-      downloaded: formatBytes(e.downloadedBytes) || '0 KB',
-      total: formatBytes(e.totalBytes),
-      speed: e.bytesPerSec ? `${formatBytes(e.bytesPerSec)}/s` : null,
-      error: e.error,
-    });
-  });
+  const listener = await OtaUpdater.addListener('downloadProgress', report);
   try {
     await OtaUpdater.downloadAndInstall({ url: update.downloadUrl, sha256: update.sha256 });
   } finally {
@@ -106,5 +120,12 @@ export async function downloadAndInstall(update, onProgress) {
   }
 }
 
-export const installDownloadedUpdate = () => (isNative ? OtaUpdater.installApk() : Promise.resolve());
-export const cancelUpdateDownload = () => (isNative ? OtaUpdater.cancelDownload() : Promise.resolve());
+export async function installDownloadedUpdate() {
+  if (isDesktopApp) await desktop.installUpdate();
+  else if (isNative) await OtaUpdater.installApk();
+}
+
+export async function cancelUpdateDownload() {
+  if (isDesktopApp) await desktop.cancelUpdate();
+  else if (isNative) await OtaUpdater.cancelDownload();
+}

@@ -27,6 +27,7 @@ import { isTv } from './services/tv';
 import TvSideNav from './tv/TvSideNav';
 import TvHomeView from './tv/TvHomeView';
 import { checkForAppUpdate } from './services/otaService';
+import { desktop } from './services/desktop';
 
 // Everything except the home screen is split out of the initial bundle
 const BrowseView = lazy(() => import('./views/BrowseView'));
@@ -67,7 +68,7 @@ export default function App() {
   const [continueWatching, setContinueWatching] = useState(getContinueWatching);
   const [watchlist, setWatchlist] = useState(getWatchlist);
 
-  // ---- OTA updates (Android app only) ---------------------------------------------------
+  // ---- OTA updates (Android and Windows apps) ---------------------------------------------------
   const [update, setUpdate] = useState(null);
   const [isUpdateOpen, setIsUpdateOpen] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -111,6 +112,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', tvMode ? 'dark' : theme);
     saveTheme(theme);
+    desktop?.setTheme(theme); // title bar
   }, [theme, tvMode]);
 
   useEffect(() => {
