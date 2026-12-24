@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { APK_ASSET_NAME, LATEST_RELEASE_API, WINDOWS_ASSET_NAME, parseRelease, formatBytes } from './updateCheck';
+import { APK_ASSET_NAME, LATEST_RELEASE_API, WINDOWS_ASSET_NAME, parseRelease, formatBytes, shouldAutoCheck } from './updateCheck';
 import { desktop, isDesktopApp } from './desktop';
 
 // Native side: OtaUpdaterPlugin.java
@@ -17,8 +17,6 @@ const KEYS = {
   DISMISSED_VERSION: 'cinephile_ota_dismissed_version',
   DISMISSED_AT: 'cinephile_ota_dismissed_at',
 };
-// Automatic checks at most this often (GitHub allows 60 unauthenticated API calls/hour per IP)
-const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DISMISS_FOR_MS = 24 * 60 * 60 * 1000;
 
 const readNumber = (key) => parseInt(localStorage.getItem(key) || '0', 10) || 0;
@@ -38,12 +36,13 @@ export async function getInstalledVersion() {
  * Asks GitHub for the latest release. Updates only apply to the installed apps; the web build
  * is always current. Returns null when there is nothing to show (web, throttled, offline, no
  * file for this platform).
+ * `launch`: the app has just been opened, so check however recent the last one was.
  * With `force`, ignores throttling and dismissals and throws on network errors.
  */
-export async function checkForAppUpdate({ force = false } = {}) {
+export async function checkForAppUpdate({ force = false, launch = false } = {}) {
   if (!canSelfUpdate && !force) return null;
   const now = Date.now();
-  if (!force && now - readNumber(KEYS.LAST_CHECK) < AUTO_CHECK_INTERVAL_MS) return null;
+  if (!force && !shouldAutoCheck({ launch, lastCheck: readNumber(KEYS.LAST_CHECK), now })) return null;
 
   let release;
   try {

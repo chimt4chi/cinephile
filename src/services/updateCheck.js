@@ -20,6 +20,15 @@ export function compareVersions(a, b) {
   return 0;
 }
 
+// GitHub allows 60 anonymous API calls an hour per connection, shared by every device at home
+const RECHECK_AFTER_MS = 10 * 60 * 1000;
+
+/** Opening the app always checks; coming back to it does unless it checked minutes ago. */
+export function shouldAutoCheck({ launch, lastCheck, now }) {
+  // A clock set back would otherwise block checks until it catches up
+  return launch || lastCheck > now || now - lastCheck >= RECHECK_AFTER_MS;
+}
+
 export function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return null;
   const mb = bytes / (1024 * 1024);

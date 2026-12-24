@@ -82,15 +82,24 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    const timer = setTimeout(() => {
-      checkForAppUpdate().then(info => {
-        if (!active || !info?.hasUpdate) return;
-        setUpdate(info);
-        // Never pop over a playing video; the navbar / rail button stays available
-        if (!info.isDismissed && viewRef.current !== 'player') setIsUpdateOpen(true);
-      });
-    }, UPDATE_CHECK_DELAY_MS);
-    return () => { active = false; clearTimeout(timer); };
+    const check = (options) => checkForAppUpdate(options).then(info => {
+      if (!active || !info?.hasUpdate) return;
+      setUpdate(prev => (prev?.latestVersion === info.latestVersion ? prev : info));
+      // Never pop over a playing video; the navbar / rail button stays available
+      if (!info.isDismissed && viewRef.current !== 'player') setIsUpdateOpen(true);
+    });
+    const timer = setTimeout(() => check({ launch: true }), UPDATE_CHECK_DELAY_MS);
+    // TVs and phones keep the app in the background for days: returning to it counts as opening
+    // it. A TV may also start the app before its Wi-Fi is up.
+    const onReturn = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('online', onReturn);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('online', onReturn);
+    };
   }, []);
 
   const checkForUpdatesNow = useCallback(async () => {

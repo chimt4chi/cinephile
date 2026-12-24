@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareVersions, parseRelease, changelogLines, friendlyUpdateError, APK_ASSET_NAME, LATEST_APK_URL, WINDOWS_ASSET_NAME } from '../src/services/updateCheck.js';
+import { shouldAutoCheck, compareVersions, parseRelease, changelogLines, friendlyUpdateError, APK_ASSET_NAME, LATEST_APK_URL, WINDOWS_ASSET_NAME } from '../src/services/updateCheck.js';
 
 const release = (overrides = {}) => ({
   tag_name: 'v1.2.0',
@@ -52,6 +52,16 @@ test('the Windows app is only offered the Windows installer', () => {
   const both = release({ assets: [...release().assets, exe] });
   assert.equal(parseRelease(both, '1.0.0', WINDOWS_ASSET_NAME).downloadUrl, exe.browser_download_url);
   assert.match(parseRelease(both, '1.0.0').downloadUrl, /\.apk$/);
+});
+
+test('opening the app always checks for updates, returning to it only after a while', () => {
+  const now = 1_800_000_000_000;
+  const minutes = (n) => now - n * 60_000;
+  assert.equal(shouldAutoCheck({ launch: true, lastCheck: minutes(0), now }), true);
+  assert.equal(shouldAutoCheck({ launch: false, lastCheck: minutes(2), now }), false);
+  assert.equal(shouldAutoCheck({ launch: false, lastCheck: minutes(11), now }), true);
+  assert.equal(shouldAutoCheck({ launch: false, lastCheck: 0, now }), true);
+  assert.equal(shouldAutoCheck({ launch: false, lastCheck: minutes(-60), now }), true);
 });
 
 test('release notes become plain lines without links', () => {
