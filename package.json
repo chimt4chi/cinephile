@@ -1,7 +1,7 @@
 {
   "name": "cinephile",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Movies and TV shows",
   "author": "Cinephile",
   "type": "module",
