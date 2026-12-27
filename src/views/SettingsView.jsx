@@ -9,6 +9,8 @@ import { isTv } from '../services/tv';
 
 const THEMES = [{ id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }];
 
+const DISCLAIMER = 'Cinephile is made for educational purposes only. All films, shows, images and names belong to their original owners, and Cinephile claims no rights to any of them. Videos play from third-party services. You use Cinephile at your own risk: as far as the law allows, the developer is not responsible for how others use it, or for any loss or damage that comes from using it.';
+
 function Setting({ title, text, children }) {
   return (
     <div className="setting">
@@ -16,7 +18,7 @@ function Setting({ title, text, children }) {
         <h2>{title}</h2>
         {text && <p>{text}</p>}
       </div>
-      <div className="setting-control">{children}</div>
+      {children && <div className="setting-control">{children}</div>}
     </div>
   );
 }
@@ -65,6 +67,8 @@ export default function SettingsView({ theme, onTheme, settings, onSettings, his
       >
         <button type="button" className="btn-secondary" disabled={!historyCount} onClick={onClearHistory}>Clear</button>
       </Setting>
+
+      <Setting title="Disclaimer" text={DISCLAIMER} />
 
       <Setting title="Cinephile" text={`Version ${version}`}>
         {canSelfUpdate ? (
