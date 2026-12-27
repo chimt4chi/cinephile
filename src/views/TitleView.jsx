@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Play, Star, Plus, Check } from 'lucide-react';
-import { CATALOGS, getCatalog, getDetails } from '../services/api';
+import { CATALOGS, getCatalog, getDetails, peekDetails } from '../services/api';
 import { titleFromRoute, RESUME_LIMIT_PERCENT } from '../services/playback';
 import { episodeCode, formatRemaining } from '../services/format';
 import { isTv } from '../services/tv';
+import { isReturning } from '../services/router';
 import EpisodePicker from '../components/EpisodePicker';
 import TitleRowSection from '../components/TitleRowSection';
 import TitleLogo from '../components/TitleLogo';
@@ -15,21 +16,28 @@ const sameEpisode = (a, b) => Boolean(a && b) && a.season === b.season && a.epis
 /** A title's own page (#/title/<type>/<key>). */
 export default function TitleView({ route, progress = null, isBookmarked = false, onWatch, onToggleWatchlist, onViewDetails, onBack }) {
   const known = useMemo(() => titleFromRoute(route), [route]);
-  const [details, setDetails] = useState(known);
-  const [loading, setLoading] = useState(Boolean(known));
+  // Usually fetched already, while the card was being pressed: then the page is complete at once
+  const ready = useMemo(() => (known ? peekDetails(known) : null), [known]);
+  const [fetched, setFetched] = useState(null); // { known, full }
+  const full = fetched?.known === known ? fetched.full : ready;
+  const details = full || known;
+  const loading = Boolean(known) && !full;
 
   useEffect(() => {
+    if (!known) return undefined;
     let active = true;
-    setDetails(known);
-    setLoading(Boolean(known));
-    if (known) {
-      getDetails(known)
-        .then(full => { if (active) setDetails(full); })
-        .catch(() => {})
-        .finally(() => { if (active) setLoading(false); });
-    }
+    getDetails(known)
+      .then(result => { if (active && !ready) setFetched({ known, full: result }); })
+      .catch(() => { if (active && !ready) setFetched({ known, full: known }); });
     return () => { active = false; };
-  }, [known]);
+  }, [known, ready]);
+
+  // The rows under the header wait one frame, so the page itself appears without delay
+  const [showRows, setShowRows] = useState(isReturning);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setTimeout(() => setShowRows(true)));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   // The browser tab / task switcher shows which title this is
   useEffect(() => {
@@ -51,7 +59,7 @@ export default function TitleView({ route, progress = null, isBookmarked = false
       row.scrollIntoView({ block: 'center' });
       setScrolledTo(route.key);
     }
-  }, [explicit, loading, route.key, scrolledTo, episodes]);
+  }, [explicit, loading, showRows, route.key, scrolledTo, episodes]);
 
   if (!known) {
     return (
@@ -119,14 +127,14 @@ export default function TitleView({ route, progress = null, isBookmarked = false
           {loading && !details.description
             ? <div className="skeleton skeleton-text" aria-hidden="true" />
             : <p className="title-overview">{details.description || 'No synopsis for this title.'}</p>}
-          <dl className="credits">
+          <dl className={`credits ${loading ? 'is-loading' : ''}`}>
             {details.cast?.length > 0 && <div><dt>Starring</dt><dd>{details.cast.slice(0, 5).join(', ')}</dd></div>}
             {details.director?.length > 0 && <div><dt>Directed by</dt><dd>{details.director.slice(0, 2).join(', ')}</dd></div>}
           </dl>
         </div>
       </header>
 
-      {isShow && !loading && (
+      {isShow && !loading && showRows && (
         <section className="section-wrapper title-episodes">
           <h2 className="section-title">Episodes</h2>
           <EpisodePicker
@@ -138,9 +146,10 @@ export default function TitleView({ route, progress = null, isBookmarked = false
         </section>
       )}
 
-      {mainGenre && !loading && (
+      {mainGenre && !loading && showRows && (
         <TitleRowSection
           key={mainGenre}
+          id={`more-${known.key}`}
           title={`More ${mainGenre.toLowerCase()} ${isShow ? 'series' : 'movies'}`}
           to={isTv() ? null : { name: isShow ? 'tv' : 'movies', genre: mainGenre }}
           load={() => getCatalog(known.type, CATALOGS.popular, { genre: mainGenre }).then(r => r.items.filter(i => i.key !== known.key))}

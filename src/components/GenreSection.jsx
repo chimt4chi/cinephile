@@ -13,7 +13,7 @@ export default function GenreSection({ onWatch, onViewDetails }) {
   const [genre, setGenre] = useState('Action');
   const { data, loading } = useAsync(
     () => getCatalog(type, CATALOGS.popular, { genre }).then(r => r.items.slice(0, 20)),
-    [type, genre],
+    `genre-${type}-${genre}`,
   );
   const items = data || [];
 

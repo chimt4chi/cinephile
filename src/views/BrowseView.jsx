@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import { CATALOGS, MOVIE_GENRES, TV_GENRES, getCatalog, getLatest } from '../services/api';
 import { isTv } from '../services/tv';
@@ -89,8 +89,11 @@ function TitleList({ type, tab, genre, onWatch, onViewDetails }) {
 
   const store = useCallback((next) => {
     lists.set(id, { ...next, t: Date.now() });
-    setList(next);
-    setStatus('done');
+    // Adding a page of cards must not hold up scrolling or the remote
+    startTransition(() => {
+      setList(next);
+      setStatus('done');
+    });
   }, [id]);
 
   useEffect(() => {

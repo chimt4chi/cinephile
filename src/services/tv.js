@@ -25,6 +25,7 @@ const focusMemory = new Map(); // address -> data-focus-id
 let pendingRestore = null;
 let pendingTimer = null;
 const RESTORE_WINDOW_MS = 5000;
+const REFRESH_MS = 50;
 const pageKey = () => window.location.hash || '#/';
 
 const ARROWS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
@@ -43,11 +44,27 @@ function isVisible(el) {
 }
 
 const focusables = (scope) => [...scope.querySelectorAll(FOCUSABLE)].filter(isVisible);
+const firstVisible = (scope, selector) => {
+  for (const el of scope.querySelectorAll(selector)) if (!el.closest(CHROME) && isVisible(el)) return el;
+  return null;
+};
+
+// A held button repeats faster than a TV can animate: skip some repeats, and jump instead of
+// starting a new smooth scroll on top of the last one
+const REPEAT_MS = 90;
+let lastMove = 0;
+let repeating = false;
+export const isRepeating = () => repeating;
+
+// Rows of cards (data-tv-row) remember the card that was focused in them
+const lastInRow = new WeakMap();
 
 function focusElement(el) {
   if (!el) return;
   el.focus({ preventScroll: true });
   if (!el.closest(CHROME)) lastContent = el;
+  const row = el.closest('[data-tv-row]');
+  if (row) lastInRow.set(row, el);
   if (el.dataset?.focusId) focusMemory.set(pageKey(), el.dataset.focusId);
   // Rows that position themselves (TV home) and the fixed rail need no page scrolling
   if (el.matches('[data-tv-managed-scroll]') || el.closest('.tv-rail')) return;
@@ -55,19 +72,56 @@ function focusElement(el) {
   // to the top so headings above it stay visible.
   const absoluteBottom = el.getBoundingClientRect().bottom + window.scrollY;
   const onFirstScreen = absoluteBottom < window.innerHeight && !el.closest(OVERLAYS);
-  el.scrollIntoView({ block: onFirstScreen ? 'nearest' : 'center', inline: 'nearest', behavior: 'smooth' });
-  if (onFirstScreen) window.scrollTo({ top: 0, behavior: 'smooth' });
+  el.scrollIntoView({ block: onFirstScreen ? 'nearest' : 'center', inline: 'nearest', behavior: repeating ? 'auto' : 'smooth' });
+  if (onFirstScreen && window.scrollY > 0) window.scrollTo({ top: 0, behavior: repeating ? 'auto' : 'smooth' });
 }
 
 // `allowRail`: only when the user pressed a key. While a page is still loading it has nothing
 // to focus yet, and jumping to the rail would open it over the page.
 function focusDefault(scope, allowRail = false) {
-  const items = focusables(scope).filter(el => !el.closest(CHROME));
-  for (const selector of PREFERRED) {
-    const match = items.find(el => el.matches(selector));
+  for (const selector of [...PREFERRED, FOCUSABLE]) {
+    const match = firstVisible(scope, selector);
     if (match) return focusElement(match);
   }
-  return focusElement(items[0] || (allowRail ? focusables(scope)[0] : null));
+  return focusElement(allowRail ? focusables(scope)[0] : null);
+}
+
+/**
+ * Next card inside a row or poster grid, found from the order of the cards. Much cheaper than
+ * measuring everything on the page. Null: nothing that way, undefined: not in a row or grid.
+ */
+function nextCard(current, dir) {
+  const step = dir === 'left' || dir === 'up' ? 'previousElementSibling' : 'nextElementSibling';
+  let row = current.closest('[data-tv-row]');
+  if (row) {
+    if (dir === 'left' || dir === 'right') {
+      const card = current[step];
+      return card?.matches('button') ? card : null;
+    }
+    while ((row = row[step])) {
+      const last = lastInRow.get(row);
+      const card = last?.isConnected ? last : row.querySelector('button');
+      if (card) return card;
+    }
+    return null;
+  }
+
+  const cell = current.closest('.title-grid > *');
+  if (!cell || !current.matches('.card-link')) return undefined;
+  const cardIn = (el) => el?.querySelector('.card-link');
+  if (dir === 'left' || dir === 'right') {
+    const next = cell[step];
+    return next && next.offsetTop === cell.offsetTop ? cardIn(next) : null;
+  }
+  let next = cell[step];
+  while (next && next.offsetTop === cell.offsetTop) next = next[step];
+  if (!next) return undefined; // leaving the grid
+  const top = next.offsetTop;
+  let best = next;
+  for (; next && next.offsetTop === top; next = next[step]) {
+    if (Math.abs(next.offsetLeft - cell.offsetLeft) < Math.abs(best.offsetLeft - cell.offsetLeft)) best = next;
+  }
+  return cardIn(best);
 }
 
 // Distance from `from` to `to` in a direction; null if `to` does not lie that way
@@ -113,26 +167,30 @@ function move(dir) {
   }
   if (inRail && dir === 'left') return;
 
+  const card = scope === document.body ? nextCard(current, dir) : undefined;
+  if (card) {
+    focusElement(card);
+    return;
+  }
+
   const from = current.getBoundingClientRect();
-  let best = null;
-  let bestScore = Infinity;
-  for (const el of focusables(scope)) {
+  const ranked = [];
+  for (const el of card === null ? [] : scope.querySelectorAll(FOCUSABLE)) {
     // Skip itself, its ancestors, and controls nested inside the focused card
     if (el === current || el.contains(current) || current.contains(el)) continue;
     // The rail is entered with Left from the edge of the content, never by up/down
     if (Boolean(el.closest('.tv-rail')) !== inRail) continue;
     const s = score(from, el.getBoundingClientRect(), dir);
-    if (s !== null && s < bestScore) {
-      best = el;
-      bestScore = s;
-    }
+    if (s !== null) ranked.push([s, el]);
   }
+  // Checking styles is the expensive part, so only do it until one passes
+  const best = ranked.sort((a, b) => a[0] - b[0]).find(([, el]) => isVisible(el))?.[1];
 
   if (best) focusElement(best);
   else if (dir === 'left' && !inRail && scope === document.body) {
     lastContent = current;
     focusElement(document.querySelector('.tv-rail-item.active') || document.querySelector('.tv-rail-item'));
-  } else if (dir === 'up' || dir === 'down') {
+  } else if (card !== null && (dir === 'up' || dir === 'down')) {
     window.scrollBy({ top: dir === 'up' ? -240 : 240, behavior: 'smooth' });
   }
 }
@@ -150,6 +208,9 @@ function onKeyDown(event) {
     if (!atEdge) return;
   }
   event.preventDefault();
+  repeating = event.repeat;
+  if (repeating && event.timeStamp - lastMove < REPEAT_MS) return;
+  lastMove = event.timeStamp;
   move(dir);
 }
 
@@ -175,7 +236,7 @@ function watchDom() {
     if (lost || !userHasNavigated) focusDefault(scope);
   };
   new MutationObserver(() => {
-    if (!timer) timer = setTimeout(refresh, 250);
+    if (!timer) timer = setTimeout(refresh, REFRESH_MS);
   }).observe(document.body, { childList: true, subtree: true });
   refresh();
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { History, Loader2, Search, X } from 'lucide-react';
 import { MOVIE_GENRES, searchTitles } from '../services/api';
 import { navigate } from '../services/router';
@@ -51,15 +51,21 @@ export default function SearchView({ initialQuery = '', onWatch, onViewDetails }
     return () => { active = false; clearTimeout(timer); };
   }, [q, attempt]);
 
-  const open = (item) => { rememberSearch(q); onViewDetails(item); };
-  const watch = (item) => { rememberSearch(q); onWatch(item); };
+  // Stable handlers, so typing doesn't re-render every result
+  const latest = useRef(q);
+  useEffect(() => { latest.current = q; }, [q]);
+  const open = useCallback((item) => { rememberSearch(latest.current); onViewDetails(item); }, [onViewDetails]);
+  const watch = useCallback((item) => { rememberSearch(latest.current); onWatch(item); }, [onWatch]);
 
   // Interleave so the best movie and show matches both appear near the top
-  const merged = [];
-  for (let i = 0; i < Math.max(result.movies.length, result.tv.length); i++) {
-    if (filter !== 'tv' && result.movies[i]) merged.push(result.movies[i]);
-    if (filter !== 'movie' && result.tv[i]) merged.push(result.tv[i]);
-  }
+  const merged = useMemo(() => {
+    const list = [];
+    for (let i = 0; i < Math.max(result.movies.length, result.tv.length); i++) {
+      if (filter !== 'tv' && result.movies[i]) list.push(result.movies[i]);
+      if (filter !== 'movie' && result.tv[i]) list.push(result.tv[i]);
+    }
+    return list;
+  }, [result, filter]);
 
   const body = searching ? (
     <>

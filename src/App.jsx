@@ -30,16 +30,26 @@ import { checkForAppUpdate } from './services/otaService';
 import { desktop } from './services/desktop';
 
 // Everything except the home screen is split out of the initial bundle
-const BrowseView = lazy(() => import('./views/BrowseView'));
-const WatchlistView = lazy(() => import('./views/WatchlistView'));
-const TitleView = lazy(() => import('./views/TitleView'));
-const PlayerView = lazy(() => import('./components/PlayerView'));
-const SearchView = lazy(() => import('./views/SearchView'));
-const SettingsView = lazy(() => import('./views/SettingsView'));
+const PAGES = {
+  title: () => import('./views/TitleView'),
+  browse: () => import('./views/BrowseView'),
+  search: () => import('./views/SearchView'),
+  player: () => import('./components/PlayerView'),
+  watchlist: () => import('./views/WatchlistView'),
+  settings: () => import('./views/SettingsView'),
+};
+const BrowseView = lazy(PAGES.browse);
+const WatchlistView = lazy(PAGES.watchlist);
+const TitleView = lazy(PAGES.title);
+const PlayerView = lazy(PAGES.player);
+const SearchView = lazy(PAGES.search);
+const SettingsView = lazy(PAGES.settings);
 const UpdateModal = lazy(() => import('./components/UpdateModal'));
 
 // Give the first screen time to load before asking GitHub about updates
 const UPDATE_CHECK_DELAY_MS = 3000;
+// ...and then have the other pages ready, so opening one never waits for its code
+const PRELOAD_DELAY_MS = 2000;
 const NOTICE_MS = 3500;
 const UNDO_MS = 7000;
 // Pages that show the TV navigation rail; title and player pages are full screen
@@ -116,6 +126,13 @@ export default function App() {
     }
   }, [showNotice]);
   const closeUpdate = useCallback(() => setIsUpdateOpen(false), []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      Object.values(PAGES).forEach(load => load().catch(() => {}));
+    }, PRELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   // ---- Theme & accent -------------------------------------------------------------------
   useEffect(() => {
@@ -260,7 +277,7 @@ export default function App() {
         <TvSideNav currentView={view} onGo={go} update={update} onOpenUpdate={() => setIsUpdateOpen(true)} />
       )}
 
-      <main className="main-content">
+      <main className="main-content" key={tvMode ? undefined : `page-${view}`}>
         {view === 'home' && tvMode && (
           <TvHomeView continueWatching={continueWatching} onResume={resume} onViewDetails={openTitle} />
         )}

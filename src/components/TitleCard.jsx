@@ -3,6 +3,12 @@ import { Play, Star, X } from 'lucide-react';
 import RouteLink from './RouteLink';
 import Artwork from './Artwork';
 import { titleRoute } from '../services/routes';
+import { hintTitle, cancelHint } from '../services/prefetch';
+
+const HOVER_MS = 200;
+// Long enough for a scroll to show itself, short enough to be ahead of the tap
+const PRESS_MS = 60;
+const REST_MS = 300;
 
 /**
  * Poster card for a movie or TV show. The card opens the title's page; with a mouse, a play
@@ -21,6 +27,11 @@ function TitleCard({ item, onWatch, onViewDetails, onRemove = null, ranking = nu
         className="card-link"
         data-focus-id={item.key}
         title={item.title}
+        onPointerDown={() => hintTitle(item, PRESS_MS)}
+        onPointerCancel={cancelHint}
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') hintTitle(item, HOVER_MS); }}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse') cancelHint(); }}
+        onFocus={() => hintTitle(item, REST_MS)}
       >
         <span className="card-poster-wrap">
           <Artwork key={item.poster} sources={[item.poster]} label={item.title} className="card-poster" />

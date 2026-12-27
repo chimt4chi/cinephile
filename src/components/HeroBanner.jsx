@@ -3,6 +3,8 @@ import { Play, Info, Star } from 'lucide-react';
 import RouteLink from './RouteLink';
 import TitleLogo from './TitleLogo';
 import Artwork from './Artwork';
+import Backdrop from './Backdrop';
+import { smallBackdrop } from '../services/api';
 import { titleRoute } from '../services/routes';
 
 const AUTOPLAY_MS = 9000;
@@ -26,7 +28,7 @@ export default function HeroBanner({ featuredList = [], onWatch, onViewDetails }
     return () => observer.disconnect();
   }, [count]);
 
-  // Auto-advance, preloading the next backdrop so the swap doesn't flash
+  // Auto-advance, downloading the next backdrop ahead of time
   useEffect(() => {
     if (count < 2) return undefined;
     const next = featuredList[(currentIndex + 1) % count];
@@ -76,8 +78,8 @@ export default function HeroBanner({ featuredList = [], onWatch, onViewDetails }
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <div className="screen-art" key={`art-${current.key}`}>
-        <Artwork sources={[current.backdrop, current.poster]} eager />
+      <div className="screen-art">
+        <Backdrop sources={[current.backdrop, current.poster]} />
       </div>
 
       <div className="hero-inner">
@@ -112,7 +114,8 @@ export default function HeroBanner({ featuredList = [], onWatch, onViewDetails }
                 className={`hero-pick ${idx === currentIndex ? 'active' : ''}`}
                 onClick={() => setCurrentIndex(idx)}
               >
-                <Artwork sources={[item.backdrop, item.poster]} label={item.title} />
+                <Artwork sources={[smallBackdrop(item.backdrop), item.poster]} label={item.title} />
+                {idx === currentIndex && <span className={`hero-pick-timer ${paused || !onScreen ? 'is-paused' : ''}`} style={{ animationDuration: `${AUTOPLAY_MS}ms` }} aria-hidden="true" />}
               </button>
             ))}
           </div>

@@ -59,9 +59,8 @@ html.tv-mode {
 .tv-mode .view-home .main-content { padding-bottom: 0; }
 .tv-home { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 .tv-billboard { position: relative; height: 53vh; flex-shrink: 0; }
-.tv-billboard-art { position: absolute; top: 0; right: 0; width: 66vw; height: 64vh; animation: fadeIn 0.35s ease; }
+.tv-billboard-art { position: absolute; top: 0; right: 0; width: 66vw; height: 64vh; overflow: hidden; }
 .tv-billboard-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
-.tv-billboard-art .artwork-fallback { display: none; }
 .tv-billboard-shade {
   position: absolute; top: 0; right: 0; width: 66.2vw; height: 64.2vh;
   background: linear-gradient(90deg, var(--bg) 0%, rgba(var(--bg-rgb), 0.55) 32%, rgba(var(--bg-rgb), 0) 62%), linear-gradient(0deg, var(--bg) 2%, rgba(var(--bg-rgb), 0) 55%);
@@ -69,11 +68,15 @@ html.tv-mode {
 .tv-billboard-info { position: absolute; left: var(--gutter-l); bottom: 1rem; width: 30rem; }
 .tv-billboard-title { font-size: 2.3rem; font-weight: 700; line-height: 1.05; letter-spacing: -0.025em; margin-bottom: 0.6rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tv-billboard-synopsis { margin-top: 0.55rem; font-size: 0.95rem; line-height: 1.5; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-/* The bottom padding lets the last row scroll up to the top */
-.tv-rows { position: relative; flex: 1; min-height: 0; overflow: hidden; padding-bottom: 16rem; }
+.tv-rows { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.tv-rows-inner { position: relative; will-change: transform; }
+.tv-rows-inner, .tv-track { transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.tv-rows-inner.is-fast, .is-fast .tv-track { transition-duration: 0.12s; transition-timing-function: linear; }
+.tv-rows-inner.is-still, .is-still .tv-track { transition: none; }
 .tv-row-title { padding: 0.35rem 0 0 var(--gutter-l); font-size: 1.1rem; }
-/* The right padding lets the last card reach the left edge */
-.tv-track { position: relative; display: flex; gap: var(--card-gap); overflow: hidden; padding: 0.7rem 100vw 0.9rem var(--gutter-l); }
+.tv-row { overflow: hidden; }
+.tv-track { position: relative; display: flex; width: max-content; gap: var(--card-gap); padding: 0.7rem 0 0.9rem var(--gutter-l); }
+.tv-track.is-near { will-change: transform; }
 .tv-card { position: relative; flex: 0 0 var(--card-w); aspect-ratio: 2 / 3; border-radius: var(--radius-s); background: var(--surface); transition: transform 0.16s ease; }
 .tv-card.wide { flex-basis: 16.5rem; aspect-ratio: 16 / 9; }
 .tv-card > img, .tv-card > .artwork-fallback { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; text-align: left; }
@@ -101,7 +104,7 @@ html.tv-mode {
 }
 .tv-mode .title-content { max-width: 40rem; padding: 2rem 0 0.75rem var(--gutter-l); display: flex; flex-direction: column; }
 .tv-mode .title-logo { font-size: 2.6rem; }
-.tv-mode .title-logo.has-art img { max-height: 6.5rem; max-width: 20rem; }
+.tv-mode .title-logo.has-art img { height: 6rem; width: 20rem; }
 .tv-mode .title-overview { order: 1; margin-top: 0.8rem; font-size: 1rem; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tv-mode .credits { order: 1; margin-top: 0.6rem; font-size: 0.9rem; }
 .tv-mode .action-row { order: 2; margin-top: 1.1rem; }

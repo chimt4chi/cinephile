@@ -5,6 +5,7 @@ import GenreSection from '../components/GenreSection';
 import TitleRowSection from '../components/TitleRowSection';
 import SectionHeader from '../components/SectionHeader';
 import CarouselRow, { CardRowSkeleton } from '../components/CarouselRow';
+import HomeRow from '../components/HomeRow';
 import EpisodeCard from '../components/EpisodeCard';
 import EmptyState from '../components/EmptyState';
 import { CATALOGS, getCatalog, getLatest, getLatestEpisodes } from '../services/api';
@@ -29,7 +30,7 @@ async function loadFeatured() {
 }
 
 function NewEpisodesRow({ onOpenEpisode, onPlayEpisode }) {
-  const { data, loading } = useAsync(() => getLatestEpisodes(1).then(r => r.items), []);
+  const { data, loading } = useAsync(() => getLatestEpisodes(1).then(r => r.items), 'new-episodes');
   const items = data || [];
   if (!loading && items.length === 0) return null;
   return (
@@ -60,7 +61,7 @@ function HomeContent({
   onViewDetails,
   onRetry,
 }) {
-  const featured = useAsync(loadFeatured, []);
+  const featured = useAsync(loadFeatured, 'featured');
   const rowProps = { onWatch, onViewDetails };
 
   return (
@@ -84,40 +85,59 @@ function HomeContent({
           onRemove={onRemoveContinueWatching}
           onViewDetails={onViewDetails}
         />
-        <TitleRowSection
-          {...rowProps}
-          title="Popular movies"
-          load={() => getCatalog('movie', CATALOGS.popular).then(r => r.items)}
-          to={{ name: 'movies' }}
-          ranked
-        />
-        <TitleRowSection
-          {...rowProps}
-          title="Popular TV shows"
-          load={() => getCatalog('tv', CATALOGS.popular).then(r => r.items)}
-          to={{ name: 'tv' }}
-          ranked
-        />
-        <NewEpisodesRow onOpenEpisode={onOpenEpisode} onPlayEpisode={onPlayEpisode} />
-        <TitleRowSection
-          {...rowProps}
-          title="Recently added movies"
-          load={() => getLatest('movie', 1).then(r => r.items)}
-          to={{ name: 'movies', tab: 'latest' }}
-        />
-        <GenreSection {...rowProps} />
-        <TitleRowSection
-          {...rowProps}
-          title="Featured movies"
-          load={() => getCatalog('movie', CATALOGS.featured).then(r => r.items)}
-          to={{ name: 'movies', tab: 'featured' }}
-        />
-        <TitleRowSection
-          {...rowProps}
-          title="Recently added TV shows"
-          load={() => getLatest('tv', 1).then(r => r.items)}
-          to={{ name: 'tv', tab: 'latest' }}
-        />
+        <HomeRow id="popular-movies" eager>
+          <TitleRowSection
+            {...rowProps}
+            id="popular-movies"
+            title="Popular movies"
+            load={() => getCatalog('movie', CATALOGS.popular).then(r => r.items)}
+            to={{ name: 'movies' }}
+            ranked
+          />
+        </HomeRow>
+        <HomeRow id="popular-tv-shows">
+          <TitleRowSection
+            {...rowProps}
+            id="popular-tv-shows"
+            title="Popular TV shows"
+            load={() => getCatalog('tv', CATALOGS.popular).then(r => r.items)}
+            to={{ name: 'tv' }}
+            ranked
+          />
+        </HomeRow>
+        <HomeRow id="new-episodes">
+          <NewEpisodesRow onOpenEpisode={onOpenEpisode} onPlayEpisode={onPlayEpisode} />
+        </HomeRow>
+        <HomeRow id="recently-added-movies">
+          <TitleRowSection
+            {...rowProps}
+            id="recently-added-movies"
+            title="Recently added movies"
+            load={() => getLatest('movie', 1).then(r => r.items)}
+            to={{ name: 'movies', tab: 'latest' }}
+          />
+        </HomeRow>
+        <HomeRow id="genres">
+          <GenreSection {...rowProps} />
+        </HomeRow>
+        <HomeRow id="featured-movies">
+          <TitleRowSection
+            {...rowProps}
+            id="featured-movies"
+            title="Featured movies"
+            load={() => getCatalog('movie', CATALOGS.featured).then(r => r.items)}
+            to={{ name: 'movies', tab: 'featured' }}
+          />
+        </HomeRow>
+        <HomeRow id="recently-added-tv-shows">
+          <TitleRowSection
+            {...rowProps}
+            id="recently-added-tv-shows"
+            title="Recently added TV shows"
+            load={() => getLatest('tv', 1).then(r => r.items)}
+            to={{ name: 'tv', tab: 'latest' }}
+          />
+        </HomeRow>
       </div>
     </>
   );

@@ -23,89 +23,115 @@ export const CATALOGS = {
 };
 
 // ---- Response cache -------------------------------------------------------------------
-// Layer 1: in-memory (instant). Layer 2: localStorage (survives restarts, so a cold start
-// with no network still shows content). Entries are fresh for FRESH_MS; past that we try
-// the network and only fall back to the stale copy (up to STALE_MS) if that fails.
+// Layer 1: in-memory (instant). Layer 2: localStorage (survives restarts). Entries are fresh
+// for FRESH_MS. Up to REVALIDATE_MS an older copy is shown at once while a new one loads in the
+// background; past that the network goes first, and the old copy (up to STALE_MS) is the fallback.
 // Only normalised data is cached: raw Cinemeta responses can be several hundred KB.
 const FRESH_MS = 10 * 60 * 1000;
+const REVALIDATE_MS = 24 * 60 * 60 * 1000;
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
-const STORE_KEY = 'cinephile_api_cache_v1';
+const INDEX_KEY = 'cinephile_api_index_v2'; // { url: saved at }
+const ENTRY_PREFIX = 'cinephile_api_v2:'; // + url -> { t, d }
+const LEGACY_KEY = 'cinephile_api_cache_v1'; // one big value, slow to read and rewrite
 const MAX_PERSISTED = 40;
 const REQUEST_TIMEOUT_MS = 12000;
 
 const memory = new Map(); // key -> { t, d }
 const inflight = new Map(); // key -> Promise
-let persisted = null; // lazily loaded { key: { t, d } }
+const pending = new Map(); // entries waiting to be written
+let index = null;
 
-function loadPersisted() {
-  if (persisted) return persisted;
+function loadIndex() {
+  if (index) return index;
   try {
-    persisted = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {};
+    localStorage.removeItem(LEGACY_KEY);
+    index = JSON.parse(localStorage.getItem(INDEX_KEY) || '{}') || {};
   } catch {
-    persisted = {};
+    index = {};
   }
-  return persisted;
+  return index;
 }
 
-// Writing means stringifying the whole store (often 100KB+), which blocks the main thread.
-// Batch every response that arrives close together into one write, done when the app is idle.
+// Every entry is its own small value, written while the app is idle, so saving one response
+// never means rewriting all of them
 let flushScheduled = false;
 const PERSIST_DELAY_MS = 1500;
 
 function savePersisted(key, entry) {
-  loadPersisted()[key] = entry;
+  pending.set(key, entry);
   if (flushScheduled) return;
   flushScheduled = true;
-  const run = () => {
-    flushScheduled = false;
-    flushPersisted();
-  };
   if (typeof requestIdleCallback === 'function') {
-    setTimeout(() => requestIdleCallback(run, { timeout: 3000 }), PERSIST_DELAY_MS);
+    setTimeout(() => requestIdleCallback(flushPersisted, { timeout: 3000 }), PERSIST_DELAY_MS);
   } else {
-    setTimeout(run, PERSIST_DELAY_MS);
+    setTimeout(flushPersisted, PERSIST_DELAY_MS);
   }
 }
 
 // Android can kill a backgrounded app without warning: write pending entries on the way out
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && flushScheduled) {
-      flushScheduled = false;
-      flushPersisted();
-    }
+    if (document.visibilityState === 'hidden' && pending.size) flushPersisted();
   });
 }
 
-/** Writes the persisted cache now. Exported for tests. */
+function dropOldest(count) {
+  const saved = loadIndex();
+  Object.keys(saved).sort((a, b) => saved[a] - saved[b]).slice(0, count).forEach(k => {
+    delete saved[k];
+    localStorage.removeItem(ENTRY_PREFIX + k);
+  });
+}
+
+/** Writes the waiting entries now. Exported for tests. */
 export function flushPersisted() {
-  const store = loadPersisted();
-  const keys = Object.keys(store);
-  if (keys.length > MAX_PERSISTED) {
-    keys.sort((a, b) => store[a].t - store[b].t);
-    keys.slice(0, keys.length - MAX_PERSISTED).forEach(k => delete store[k]);
-  }
-  // Quota errors: drop the oldest half and retry once, otherwise give up silently
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(store));
-      return;
-    } catch {
-      const sorted = Object.keys(store).sort((a, b) => store[a].t - store[b].t);
-      sorted.slice(0, Math.ceil(sorted.length / 2)).forEach(k => delete store[k]);
+  flushScheduled = false;
+  const saved = loadIndex();
+  const entries = [...pending];
+  pending.clear();
+  try {
+    for (const [key, entry] of entries) {
+      const text = JSON.stringify(entry);
+      try {
+        localStorage.setItem(ENTRY_PREFIX + key, text);
+      } catch {
+        // Out of room: drop the oldest half and try once more
+        dropOldest(Math.ceil(Object.keys(saved).length / 2));
+        localStorage.setItem(ENTRY_PREFIX + key, text);
+      }
+      saved[key] = entry.t;
     }
+    dropOldest(Math.max(0, Object.keys(saved).length - MAX_PERSISTED));
+    localStorage.setItem(INDEX_KEY, JSON.stringify(saved));
+  } catch {
+    // Storage is full or unavailable: the app works without it
   }
 }
 
 function readCache(key) {
   const mem = memory.get(key);
   if (mem) return mem;
-  const disk = loadPersisted()[key];
-  if (disk) {
-    memory.set(key, disk);
+  if (!loadIndex()[key]) return null;
+  try {
+    const disk = JSON.parse(localStorage.getItem(ENTRY_PREFIX + key));
+    if (disk) memory.set(key, disk);
     return disk;
+  } catch {
+    return null;
   }
-  return null;
+}
+
+// Views showing an older copy are told when a newer, different one has arrived. Responses that
+// arrive together are announced together, so the page updates once.
+const refreshListeners = new Set();
+let refreshTimer = null;
+export function onCacheRefresh(listener) {
+  refreshListeners.add(listener);
+  return () => refreshListeners.delete(listener);
+}
+function announceRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => refreshListeners.forEach(l => l()), 250);
 }
 
 async function requestJson(url) {
@@ -137,31 +163,40 @@ async function cachedFetch(url, normalise, { persist = true } = {}) {
   const now = Date.now();
 
   const cached = readCache(key);
-  if (cached && now - cached.t < FRESH_MS) return cached.d;
+  const age = cached ? now - cached.t : Infinity;
+  if (age < FRESH_MS) {
+    // Prefetched earlier without saving, and now actually opened
+    if (persist && !loadIndex()[key] && !pending.has(key)) savePersisted(key, cached);
+    return cached.d;
+  }
 
   // Several components often ask for the same thing at once: share one request
-  if (inflight.has(key)) return inflight.get(key);
+  if (!inflight.has(key)) {
+    inflight.set(key, requestJson(url)
+      .then((json) => {
+        const data = normalise(json);
+        const entry = { t: Date.now(), d: data };
+        memory.set(key, entry);
+        if (persist) savePersisted(key, entry);
+        if (cached && JSON.stringify(cached.d) !== JSON.stringify(data)) announceRefresh();
+        return data;
+      })
+      .finally(() => inflight.delete(key)));
+  }
+  const request = inflight.get(key);
 
-  const promise = requestJson(url)
-    .then((json) => {
-      const data = normalise(json);
-      const entry = { t: Date.now(), d: data };
-      memory.set(key, entry);
-      if (persist) savePersisted(key, entry);
-      return data;
-    })
-    .catch((error) => {
-      // Offline / service down: a stale copy beats an error screen
-      if (cached && now - cached.t < STALE_MS) {
-        console.warn('Using stale cached response:', error.message);
-        return cached.d;
-      }
-      throw error;
-    })
-    .finally(() => inflight.delete(key));
-
-  inflight.set(key, promise);
-  return promise;
+  if (age < REVALIDATE_MS) {
+    request.catch(() => {}); // offline: keep showing the copy we have
+    return cached.d;
+  }
+  return request.catch((error) => {
+    // Offline / service down: a stale copy beats an error screen
+    if (age < STALE_MS) {
+      console.warn('Using stale cached response:', error.message);
+      return cached.d;
+    }
+    throw error;
+  });
 }
 
 // ---- Normalisation --------------------------------------------------------------------
@@ -183,6 +218,11 @@ export function metahubPoster(imdbId, size = 'small') {
 
 export function metahubBackdrop(imdbId) {
   return isImdbId(imdbId) ? `https://images.metahub.space/background/medium/${imdbId}/img` : null;
+}
+
+/** The same artwork at 480x270 (about 25 KB instead of 700 KB), for cards and thumbnails. */
+export function smallBackdrop(url) {
+  return typeof url === 'string' ? url.replace('/background/medium/', '/background/small/') : null;
 }
 
 export function episodeThumb(imdbId, season, episode) {
@@ -376,10 +416,9 @@ export async function searchTitles(query) {
  * episode list for TV. Titles without an IMDb ID (some VidAPI shows) can't be looked up,
  * so they come back as-is with `episodes: []`.
  */
-export async function getDetails(title) {
+export async function getDetails(title, { persist = true } = {}) {
   if (!title?.imdbId) return { ...title, episodes: [] };
-  const url = `${CINEMETA_BASE}/meta/${cinemetaType(title.type)}/${title.imdbId}.json`;
-  const full = await cachedFetch(url, (json) => {
+  const full = await cachedFetch(detailsUrl(title), (json) => {
     const meta = json?.meta;
     if (!meta) return null;
     return {
@@ -387,7 +426,20 @@ export async function getDetails(title) {
       poster: metahubPoster(title.imdbId, 'medium') || meta.poster,
       episodes: title.type === 'tv' ? episodesFromVideos(meta.videos, title.imdbId) : [],
     };
-  });
+  }, { persist });
+  return mergeDetails(title, full);
+}
+
+const detailsUrl = (title) => `${CINEMETA_BASE}/meta/${cinemetaType(title.type)}/${title.imdbId}.json`;
+
+/** Details that are already on this device, without waiting. Null when they aren't. */
+export function peekDetails(title) {
+  if (!title?.imdbId) return title ? { ...title, episodes: [] } : null;
+  const cached = readCache(detailsUrl(title));
+  return cached && Date.now() - cached.t < REVALIDATE_MS ? mergeDetails(title, cached.d) : null;
+}
+
+function mergeDetails(title, full) {
   if (!full) return { ...title, episodes: [] };
   // Keep fields we already had when Cinemeta lacks them (e.g. TMDB id from VidAPI)
   const merged = { ...title };

@@ -5,6 +5,7 @@ import CarouselRow from './CarouselRow';
 import RouteLink from './RouteLink';
 import Artwork from './Artwork';
 import { titleRoute } from '../services/routes';
+import { smallBackdrop } from '../services/api';
 import { episodeCode, formatRemaining } from '../services/format';
 
 export default function ContinueWatchingRow({ entries = [], onResume, onRemove, onViewDetails }) {
@@ -26,7 +27,7 @@ export default function ContinueWatchingRow({ entries = [], onResume, onRemove, 
                 onClick={() => onResume(entry)}
               >
                 <span className="wide-thumb-wrap">
-                  <Artwork sources={[item.backdrop, item.poster]} label={item.title} className="wide-thumb" />
+                  <Artwork sources={[smallBackdrop(item.backdrop), item.poster]} label={item.title} className="wide-thumb" />
                   <span className="continue-play" aria-hidden="true"><Play size={18} fill="currentColor" /></span>
                   <span className="progress-track">
                     <span style={{ width: `${Math.max(3, Math.min(100, entry.progressPercent || 0))}%` }} />

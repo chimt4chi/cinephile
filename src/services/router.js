@@ -12,6 +12,7 @@ const SCROLL_WAIT_MS = 2000;
 let navType = 'load'; // load | push | replace | pop
 let lastIdx = 0;
 
+export const currentEntry = () => currentIdx();
 const currentIdx = () => window.history.state?.idx ?? 0;
 const normalisedHash = () => buildHash(parseRoute(window.location.hash));
 const emit = () => listeners.forEach(l => l());
@@ -64,6 +65,9 @@ export function goBack(fallback = { name: 'home' }) {
   if (canGoBack()) window.history.back();
   else navigate(fallback, { replace: true });
 }
+
+/** True when the current page was reached with Back or Forward. */
+export const isReturning = () => navType === 'pop';
 
 /** Subscribe to route changes; the callback gets the navigation type. */
 export function onRouteChange(callback) {

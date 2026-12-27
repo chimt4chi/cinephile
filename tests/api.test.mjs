@@ -67,9 +67,41 @@ test('fresh responses are served from cache and persisted', async () => {
   await api.getLatest('tv', 1);
   await api.getLatest('tv', 1);
   assert.equal(calls, 1);
-  assert.equal(store.cinephile_api_cache_v1, undefined, 'writes are batched, not immediate');
+  assert.equal(entries().length, 0, 'writes are batched, not immediate');
   api.flushPersisted();
-  assert.equal(Object.keys(JSON.parse(store.cinephile_api_cache_v1)).length, 1);
+  assert.equal(entries().length, 1);
+});
+
+const entries = () => Object.keys(store).filter(k => k.startsWith('cinephile_api_v2:'));
+const age = (hours) => entries().forEach(k => {
+  store[k] = JSON.stringify({ ...JSON.parse(store[k]), t: Date.now() - hours * 60 * 60 * 1000 });
+});
+
+test('an older copy shows at once and is refreshed in the background', async () => {
+  reset();
+  const first = await load('swr-a');
+  await first.getLatest('movie', 4);
+  first.flushPersisted();
+  age(1);
+  const key = entries()[0];
+  const saved = JSON.parse(store[key]);
+  saved.d.items[0].title = 'Yesterday';
+  store[key] = JSON.stringify(saved);
+  calls = 0;
+  const restarted = await load('swr-b');
+  const refreshed = new Promise(resolve => restarted.onCacheRefresh(resolve));
+  assert.equal((await restarted.getLatest('movie', 4)).items[0].title, 'Yesterday');
+  await refreshed;
+  assert.equal(calls, 1);
+  assert.equal((await restarted.getLatest('movie', 4)).items[0].title, 'Fast X');
+});
+
+test('only the newest responses are kept on the device', async () => {
+  reset();
+  const api = await load('limit');
+  for (let page = 1; page <= 45; page++) await api.getLatest('movie', page);
+  api.flushPersisted();
+  assert.equal(entries().length, 40);
 });
 
 test('stale persisted data is used when the network is down', async () => {
@@ -77,9 +109,7 @@ test('stale persisted data is used when the network is down', async () => {
   const first = await load('stale-a');
   await first.getLatest('movie', 2);
   first.flushPersisted();
-  const entries = JSON.parse(store.cinephile_api_cache_v1);
-  for (const k of Object.keys(entries)) entries[k].t = Date.now() - 60 * 60 * 1000; // 1h old
-  store.cinephile_api_cache_v1 = JSON.stringify(entries);
+  age(48);
   mode = 'down';
   calls = 0;
   const restarted = await load('stale-b'); // simulates an app restart
