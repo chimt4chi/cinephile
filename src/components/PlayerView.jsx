@@ -3,7 +3,7 @@ import { ArrowLeft, Captions, Check, Info, Play, Plus, Repeat, SkipBack, SkipFor
 import { buildEmbedUrl, getDetails } from '../services/api';
 import { isTv } from '../services/tv';
 import { isNativeApp, setKeepAwake, setPlayerControls, setRemoteMode, engagePlayer, onRemoteKey } from '../services/native';
-import { playerControlsState, sendPlayerKey } from '../services/playerControls';
+import { playerControlsState, playerLayout, sendPlayerKey } from '../services/playerControls';
 import { useBackHandler } from '../services/backStack';
 import { episodeCode } from '../services/format';
 import { titleRoute } from '../services/routes';
@@ -165,12 +165,17 @@ export default function PlayerView({
     return () => { setRemoteMode(false); };
   }, [tvMode, panelOpen, src]);
 
-  // The player's own buttons: keys are forwarded into its frame, which reports back
+  // player-frame.js reports from inside the player: tell it the kind of screen it is on. On a TV
+  // keys for the player's own buttons are then forwarded into its frame, which reports back.
   useEffect(() => {
-    if (!tvMode) return undefined;
     const onMessage = (event) => {
       const state = playerControlsState(event, iframeRef.current?.contentWindow);
       if (!state) return;
+      if (state === 'ready') {
+        const layout = playerLayout(tvMode);
+        if (layout) sendPlayerKey(event.source, layout);
+      }
+      if (!tvMode) return;
       clearTimeout(controlsReply.current);
       if (state === 'ready') {
         controlsFrame.current = event.source;

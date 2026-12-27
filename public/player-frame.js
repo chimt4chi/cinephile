@@ -1,10 +1,11 @@
 // Runs inside the embedded player, which is a cross-origin iframe the app can't reach. The apps
 // add it to every frame (MainActivity.java, electron/main.js); it wakes up only in the one
-// showing the video. The website can't do this. It does three things:
+// showing the video. The website can't do this. It does four things:
 // - hides text the player lays over the video (its brand, the title)
 // - tries the next subtitle when the chosen file turns out to be dead or nearly empty
 // - TV: moves a highlight over the player's own buttons and menus when the app forwards remote
-//   keys (see src/services/playerControls.js)
+//   keys (see src/services/playerControls.js), and hides the controls when the remote rests
+// - phones: puts play / pause in the middle and drops buttons that can't work in the app
 (function () {
   'use strict';
   if (window === window.top || window.__cinephilePlayer) return;
@@ -13,6 +14,7 @@
   // ---- Remote control ---------------------------------------------------------------------
 
   var IDLE_MS = 7000;
+  var MENU_IDLE_MS = 20000; // longer: someone may be reading a list
   // Pointless on a TV, or handled by the app's own menu (episodes)
   var SKIP = [
     '#fullscreenBtn', '#pipBtn', '#castBtn', '#airplayBtn', '#dlBtn', '#volumeSlider', '#progressContainer',
@@ -233,15 +235,58 @@
     if (!active) return;
     tell('open');
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(function idle() {
-      if (overlay()) idleTimer = setTimeout(idle, IDLE_MS);
+    idleTimer = setTimeout(function () {
+      if (overlay()) idleTimer = setTimeout(leave, MENU_IDLE_MS - IDLE_MS);
       else close();
     }, IDLE_MS);
   }
 
+  /** Closes whatever is open, one level at a time, and gives the remote back to the video. */
+  function leave() {
+    for (var i = 0; i < 5 && active; i++) back();
+    if (active) close();
+  }
+
+  // ---- TV: hiding the controls --------------------------------------------------------------
+  // The player hides them only after a mouse stops moving, or a few seconds after a touch. A TV
+  // has neither: the tap that gives the player the remote leaves it "hovered" for good. So on a
+  // TV they show after a key press, and otherwise stay hidden while the video plays.
+  var AWAKE_MS = 4000;
+  var sleepTimer = 0;
+
+  function wake() {
+    document.documentElement.classList.add('cine-awake');
+    clearTimeout(sleepTimer);
+    sleepTimer = setTimeout(function () {
+      document.documentElement.classList.remove('cine-awake');
+    }, AWAKE_MS);
+  }
+
+  function setUpTv() {
+    if (document.documentElement.classList.contains('cine-tv')) return;
+    document.documentElement.classList.add('cine-tv');
+    document.addEventListener('keydown', wake, true);
+    // Media events don't bubble, but they can be captured. Covers a replaced video element too.
+    ['play', 'pause', 'seeking'].forEach(function (name) { document.addEventListener(name, wake, true); });
+    wake();
+  }
+
+  // ---- Phones: button placement -------------------------------------------------------------
+  function setUpTouch() {
+    var wrapper = document.querySelector('.player-wrapper');
+    var play = document.getElementById('playBtn');
+    if (!wrapper || !play || !document.getElementById('mobileSeekBack')) return; // the player changed
+    document.documentElement.classList.add('cine-touch');
+    // As one of the middle buttons it shows, hides and takes taps together with the 10 s ones
+    play.classList.add('mobile-seek', 'cine-play');
+    wrapper.appendChild(play);
+  }
+
   window.addEventListener('message', function (event) {
     if (event.source !== window.top || !event.data || event.data.type !== 'CINEPHILE_REMOTE') return;
-    onKey(event.data.key);
+    if (event.data.key === 'tv') setUpTv();
+    else if (event.data.key === 'touch') setUpTouch();
+    else onKey(event.data.key);
   });
 
   // ---- Subtitles that don't work -----------------------------------------------------------
@@ -428,6 +473,37 @@
     setInterval(hideLabels, 3000);
   }
 
+  /** `part` of the player on a TV whose remote is resting while the video plays. */
+  function awake(part) {
+    return 'html.cine-tv:not(.cine-awake):not(.cine-remote) .player-wrapper.player-wrapper:not(.paused) ' + part + part;
+  }
+
+  // Play in the middle, time on the left, menus and full screen on the right, all 44px or more.
+  // No Cast button: Android's in-app browser has no Cast support, so it only ever fails.
+  var TOUCH_STYLE = [
+    '#castBtn, .big-play.big-play{display:none!important}',
+    '.mobile-seek.mobile-seek{top:50%;width:56px;height:56px;min-width:0;min-height:0}',
+    '.mobile-seek-back.mobile-seek{left:calc(50% - 124px)}',
+    '.mobile-seek-forward.mobile-seek{right:calc(50% - 124px)}',
+    '.cine-play.mobile-seek{left:50%;width:68px;height:68px;padding:0;background:rgba(0,0,0,.6);transform:translate(-50%,-50%)}',
+    '.cine-play.mobile-seek:active{transform:translate(-50%,-50%) scale(.95)}',
+    '.cine-play.mobile-seek svg{width:40px;height:40px}',
+    '.player-wrapper.paused .mobile-seek{display:flex}',
+    '.player-wrapper.loading .cine-play.cine-play{display:none}',
+    '.controls-row .time-display{order:1;margin:0 auto 0 0}',
+    '.controls-row .volume-container{order:2}',
+    '.controls-row .ctrl-btn{width:44px;height:44px;min-width:44px;min-height:44px}',
+  ].map(function (rule) {
+    var parts = rule.split('{');
+    return parts[0].split(',').map(function (one) { return 'html.cine-touch ' + one.trim(); }).join(',') + '{' + parts[1];
+  }).join('')
+    // The tap that brings the buttons up must not also press the one that appears under the finger
+    + '@keyframes cine-arm{0%,99%{pointer-events:none}}html.cine-touch .mobile-seek{animation:cine-arm .4s}'
+    // A phone held upright: the video is short, so keep clear of the progress bar
+    + '@media (max-height:300px){html.cine-touch .mobile-seek.mobile-seek{top:40%}}'
+    // Held sideways: away from rounded corners and the camera
+    + '@media (orientation:landscape) and (min-height:301px){html.cine-touch .player-wrapper .controls{padding:0 32px 16px}}';
+
   function addStyle() {
     var style = document.createElement('style');
     // The repeated classes outrank the player's own "hide when idle" rules
@@ -436,6 +512,9 @@
       + 'html.cine-remote .player-wrapper .controls.controls.controls,'
       + 'html.cine-remote .player-wrapper .gradient-bottom.gradient-bottom.gradient-bottom'
       + '{opacity:1!important;pointer-events:auto!important}'
+      + awake('.controls') + ',' + awake('.gradient-bottom') + ',' + awake('.gradient-top')
+      + '{opacity:0!important;pointer-events:none!important}'
+      + TOUCH_STYLE
       + '.cine-picker{position:absolute;inset:0;z-index:5;overflow-y:auto;padding:8px;background:#141414;border-radius:inherit}'
       + '.cine-option{padding:10px 12px;border-radius:6px;color:#fff;font-size:14px;cursor:pointer}'
       + '.cine-option.active{color:var(--primary,#f5c451)}'

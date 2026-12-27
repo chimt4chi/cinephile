@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isAppUrl, isExternalAllowed, resolveAppFile } from '../electron/guard.js';
 import { cancelUpdate, downloadUpdate, runInstaller } from '../electron/updater.js';
-import { LATEST_RELEASE_API, WINDOWS_ASSET_NAME } from '../src/services/updateCheck.js';
+import { LATEST_RELEASE_FILE, WINDOWS_ASSET_NAME } from '../src/services/updateCheck.js';
 
 test('only the app itself may fill the window', () => {
   assert.equal(isAppUrl('app://cinephile/#/movies'), true);
@@ -34,7 +34,7 @@ test('app addresses resolve inside the web build only', () => {
 const EXE = Buffer.from('pretend installer');
 const digest = 'sha256:' + createHash('sha256').update(EXE).digest('hex');
 const serve = (assetDigest, body = () => new Response(EXE)) => async (url, { signal } = {}) => {
-  if (url !== LATEST_RELEASE_API) return body(signal);
+  if (url !== LATEST_RELEASE_FILE) return body(signal);
   return Response.json({
     tag_name: 'v9.0.0',
     assets: [{

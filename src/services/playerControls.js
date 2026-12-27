@@ -19,7 +19,13 @@ export function playerControlsState(event, frame) {
   return ['ready', 'open', 'closed'].includes(msg.state) ? msg.state : null;
 }
 
-/** key: open | subtitles | quality | up | down | left | right | ok | back */
+/** Which layout the player should use: 'tv', 'touch' (phones and tablets) or null for its own. */
+export function playerLayout(tvMode) {
+  if (tvMode) return 'tv';
+  return window.matchMedia('(hover: none) and (pointer: coarse)').matches ? 'touch' : null;
+}
+
+/** key: tv | touch (see playerLayout) | open | subtitles | quality | up | down | left | right | ok | back */
 export function sendPlayerKey(target, key) {
   target?.postMessage({ type: 'CINEPHILE_REMOTE', key }, '*');
 }

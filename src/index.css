@@ -556,8 +556,13 @@ html:not(.tv-mode) .main-content { animation: fadeIn 0.16s ease both; }
   .genre-grid { grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: 0.5rem; }
   .genre-tile { min-height: 3rem; padding: 0.4rem 0.7rem; font-size: 0.88rem; }
   .segmented-btn { padding-inline: 0.8rem; font-size: 0.87rem; }
-  .player-episode-nav .toggle { margin-left: 0; }
   .player-info { padding-top: 1rem; }
+  /* Two equal columns, so every button is wide and lines up with the one above it */
+  .player-episode-nav, .player-links { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  .player-episode-nav > :is(.btn-secondary, .btn-primary) { width: 100%; }
+  .player-episode-nav .toggle { grid-column: 1 / -1; justify-content: space-between; width: 100%; margin-left: 0; }
+  .player-links { margin-top: 1rem; }
+  .player-links .text-btn { justify-content: center; min-height: 2.75rem; background: var(--surface); color: var(--text); }
   /* Keep watching while browsing episodes */
   .view-player .player-frame-wrap { position: sticky; top: 0; z-index: 10; }
   .player-frame { max-height: 56vh; }
