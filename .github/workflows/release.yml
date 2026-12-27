@@ -1,7 +1,7 @@
 name: Release apps
 
 # Push a tag like v1.2.0 (scripts/release.ps1 does it) to build, sign and publish a release.
-# Installed apps find it through the GitHub "latest release" API and update themselves.
+# Installed apps find it through its update.json (or the GitHub "latest release" API) and update themselves.
 # Run manually (workflow_dispatch) to get a signed APK artifact without publishing anything.
 on:
   push:
@@ -145,6 +145,7 @@ jobs:
             echo "SHA-256 (Cinephile-Setup.exe): \`$(sha256sum Cinephile-Setup.exe | awk '{print $1}')\`"
           } > notes.md
           cat notes.md
+          node scripts/release-info.mjs
 
       - name: Publish release
         if: env.IS_TAG == 'true'
@@ -156,6 +157,7 @@ jobs:
           files: |
             Cinephile.apk
             Cinephile-Setup.exe
+            update.json
           draft: false
           prerelease: false
           make_latest: true

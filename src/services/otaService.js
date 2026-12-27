@@ -1,6 +1,6 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { APK_ASSET_NAME, LATEST_RELEASE_API, WINDOWS_ASSET_NAME, parseRelease, formatBytes, shouldAutoCheck } from './updateCheck';
+import { APK_ASSET_NAME, WINDOWS_ASSET_NAME, loadRelease, parseRelease, formatBytes, shouldAutoCheck } from './updateCheck';
 import { desktop, isDesktopApp } from './desktop';
 
 // Native side: OtaUpdaterPlugin.java
@@ -32,6 +32,16 @@ export async function getInstalledVersion() {
   }
 }
 
+/** GET that Android makes outside the page, where redirects to other sites are allowed. */
+async function getJson(url) {
+  if (!isNative) {
+    const res = await fetch(url);
+    return { status: res.status, data: res.ok ? await res.json() : null };
+  }
+  const { status, data } = await CapacitorHttp.get({ url, connectTimeout: 12000, readTimeout: 12000 });
+  return { status, data: status === 200 && typeof data === 'string' ? JSON.parse(data) : data };
+}
+
 /**
  * Asks GitHub for the latest release. Updates only apply to the installed apps; the web build
  * is always current. Returns null when there is nothing to show (web, throttled, offline, no
@@ -46,10 +56,8 @@ export async function checkForAppUpdate({ force = false, launch = false } = {}) 
 
   let release;
   try {
-    const res = await fetch(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' } });
-    if (res.status === 404) return null; // no releases yet
-    if (!res.ok) throw new Error(`Update check failed (HTTP ${res.status})`);
-    release = await res.json();
+    release = isDesktopApp ? await desktop.latestRelease() : await loadRelease(getJson);
+    if (!release) return null; // no releases yet
   } catch (error) {
     if (force) throw error;
     return null;

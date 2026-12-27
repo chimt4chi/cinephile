@@ -5,6 +5,11 @@ export const GITHUB_REPO = 'chimt4chi/cinephile';
 export const APK_ASSET_NAME = 'Cinephile.apk';
 export const WINDOWS_ASSET_NAME = 'Cinephile-Setup.exe';
 export const LATEST_APK_URL = `https://github.com/${GITHUB_REPO}/releases/latest/download/${APK_ASSET_NAME}`;
+// Published with every release in the same shape as the API's answer. It is an ordinary download,
+// so unlike the API it has no hourly limit. Its address redirects, which a web page can't follow
+// across sites: the apps fetch it natively.
+export const RELEASE_INFO_NAME = 'update.json';
+export const LATEST_RELEASE_FILE = `https://github.com/${GITHUB_REPO}/releases/latest/download/${RELEASE_INFO_NAME}`;
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 
 /** 1 if a is newer than b, -1 if older, 0 if equal. Accepts "v1.2.3" or "1.2.3". */
@@ -20,7 +25,32 @@ export function compareVersions(a, b) {
   return 0;
 }
 
-// GitHub allows 60 anonymous API calls an hour per connection, shared by every device at home
+/**
+ * The latest release, or null if there is none. `get(url)` resolves to { status, data }.
+ * Reads the published file first and asks GitHub's API only when that isn't available.
+ */
+export async function loadRelease(get) {
+  try {
+    const file = await get(LATEST_RELEASE_FILE);
+    if (file.status === 200 && file.data?.tag_name) return file.data;
+  } catch {
+    // Fall through to the API
+  }
+  const api = await get(LATEST_RELEASE_API);
+  if (api.status === 200) return api.data;
+  if (api.status === 404) return null;
+  if (api.status === 403 || api.status === 429) throw new Error('GitHub rate limit reached');
+  throw new Error(`Update check failed (HTTP ${api.status})`);
+}
+
+/** Plain-language message for a failed check. */
+export function friendlyCheckError(raw) {
+  return /rate limit/i.test(String(raw?.message || raw || ''))
+    ? 'GitHub is limiting update checks from your network. Try again in an hour.'
+    : "Couldn't check for updates. Check your connection.";
+}
+
+// The API allows 60 calls an hour per connection, shared by every device at home
 const RECHECK_AFTER_MS = 10 * 60 * 1000;
 
 /** Opening the app always checks; coming back to it does unless it checked minutes ago. */

@@ -3,7 +3,7 @@ import { app, BrowserWindow, Menu, ipcMain, nativeTheme, protocol, screen, sessi
 import fs from 'node:fs';
 import path from 'node:path';
 import { APP_ORIGIN, APP_SCHEME, isAppUrl, isExternalAllowed, resolveAppFile } from './guard.js';
-import { cancelUpdate, downloadUpdate, runInstaller } from './updater.js';
+import { cancelUpdate, downloadUpdate, runInstaller, latestRelease } from './updater.js';
 
 const DIST = path.join(import.meta.dirname, '..', 'dist');
 const BACKGROUND = { dark: '#121113', light: '#f7f5f2' };
@@ -150,6 +150,7 @@ function registerIpc() {
     if (!fromApp(event)) throw new Error('Not allowed');
     return fn(event);
   });
+  handle('update:latest', () => latestRelease());
   handle('update:download', (event) => downloadUpdate({
     installedVersion: app.getVersion(),
     dir: path.join(app.getPath('temp'), 'cinephile-update'),

@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('cinephileDesktop', {
   setTheme: (theme) => ipcRenderer.send('theme', theme),
+  latestRelease: () => ipcRenderer.invoke('update:latest'),
   downloadUpdate: () => ipcRenderer.invoke('update:download'),
   cancelUpdate: () => ipcRenderer.invoke('update:cancel'),
   installUpdate: () => ipcRenderer.invoke('update:install'),

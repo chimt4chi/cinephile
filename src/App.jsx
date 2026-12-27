@@ -27,6 +27,7 @@ import { isTv } from './services/tv';
 import TvSideNav from './tv/TvSideNav';
 import TvHomeView from './tv/TvHomeView';
 import { checkForAppUpdate } from './services/otaService';
+import { friendlyCheckError } from './services/updateCheck';
 import { desktop } from './services/desktop';
 
 // Everything except the home screen is split out of the initial bundle
@@ -121,8 +122,8 @@ export default function App() {
       } else {
         showNotice("You're up to date");
       }
-    } catch {
-      showNotice("Couldn't check for updates. Check your connection.");
+    } catch (error) {
+      showNotice(friendlyCheckError(error));
     }
   }, [showNotice]);
   const closeUpdate = useCallback(() => setIsUpdateOpen(false), []);

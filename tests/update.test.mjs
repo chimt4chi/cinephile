@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldAutoCheck, compareVersions, parseRelease, changelogLines, friendlyUpdateError, APK_ASSET_NAME, LATEST_APK_URL, WINDOWS_ASSET_NAME } from '../src/services/updateCheck.js';
+import { loadRelease, friendlyCheckError, LATEST_RELEASE_FILE, LATEST_RELEASE_API, shouldAutoCheck, compareVersions, parseRelease, changelogLines, friendlyUpdateError, APK_ASSET_NAME, LATEST_APK_URL, WINDOWS_ASSET_NAME } from '../src/services/updateCheck.js';
 
 const release = (overrides = {}) => ({
   tag_name: 'v1.2.0',
@@ -62,6 +62,29 @@ test('opening the app always checks for updates, returning to it only after a wh
   assert.equal(shouldAutoCheck({ launch: false, lastCheck: minutes(11), now }), true);
   assert.equal(shouldAutoCheck({ launch: false, lastCheck: 0, now }), true);
   assert.equal(shouldAutoCheck({ launch: false, lastCheck: minutes(-60), now }), true);
+});
+
+test('the update check does not depend on the rate-limited API', async () => {
+  const asked = [];
+  const answer = (replies) => async (url) => {
+    asked.push(url);
+    if (!replies[url]) throw new Error('offline');
+    return replies[url];
+  };
+  const found = { status: 200, data: { tag_name: 'v2.0.0' } };
+  const missing = { status: 404, data: null };
+  const limited = { status: 403, data: null };
+
+  assert.equal((await loadRelease(answer({ [LATEST_RELEASE_FILE]: found, [LATEST_RELEASE_API]: limited }))).tag_name, 'v2.0.0');
+  assert.deepEqual(asked, [LATEST_RELEASE_FILE]);
+  assert.equal((await loadRelease(answer({ [LATEST_RELEASE_FILE]: missing, [LATEST_RELEASE_API]: found }))).tag_name, 'v2.0.0');
+  assert.equal((await loadRelease(answer({ [LATEST_RELEASE_API]: found }))).tag_name, 'v2.0.0');
+  assert.equal(await loadRelease(answer({ [LATEST_RELEASE_FILE]: missing, [LATEST_RELEASE_API]: missing })), null);
+
+  const limit = await loadRelease(answer({ [LATEST_RELEASE_FILE]: missing, [LATEST_RELEASE_API]: limited })).catch(e => e);
+  assert.match(friendlyCheckError(limit), /GitHub is limiting/);
+  const offline = await loadRelease(answer({})).catch(e => e);
+  assert.match(friendlyCheckError(offline), /connection/);
 });
 
 test('release notes become plain lines without links', () => {

@@ -4,12 +4,22 @@ import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { LATEST_RELEASE_API, WINDOWS_ASSET_NAME, parseRelease } from '../src/services/updateCheck.js';
+import { WINDOWS_ASSET_NAME, loadRelease, parseRelease } from '../src/services/updateCheck.js';
 
 const PROGRESS_EVERY_MS = 200;
+const CHECK_TIMEOUT_MS = 12000;
 
 let controller = null;
 let readyInstaller = null;
+
+/** The latest release as GitHub describes it, or null if there is none. */
+export function latestRelease({ fetchImpl = fetch, signal } = {}) {
+  return loadRelease(async (url) => {
+    const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS);
+    const res = await fetchImpl(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    return { status: res.status, data: res.ok ? await res.json() : null };
+  });
+}
 
 export async function downloadUpdate({ installedVersion, dir, onProgress, fetchImpl = fetch }) {
   if (controller) throw new Error('An update is already downloading');
@@ -18,9 +28,7 @@ export async function downloadUpdate({ installedVersion, dir, onProgress, fetchI
   readyInstaller = null;
   let file = null;
   try {
-    const res = await fetchImpl(LATEST_RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, signal });
-    if (!res.ok) throw new Error(`Update check failed (HTTP ${res.status})`);
-    const update = parseRelease(await res.json(), installedVersion, WINDOWS_ASSET_NAME);
+    const update = parseRelease(await latestRelease({ fetchImpl, signal }), installedVersion, WINDOWS_ASSET_NAME);
     if (!update?.hasUpdate) throw new Error('No official update found');
     const expected = /^sha256:([0-9a-f]{64})$/i.exec(update.sha256 || '')?.[1]?.toLowerCase();
     if (!expected) throw new Error('No checksum published for the update');
