@@ -5,15 +5,17 @@ import CarouselRow from './CarouselRow';
 import RouteLink from './RouteLink';
 import Artwork from './Artwork';
 import { titleRoute } from '../services/routes';
+import { useUser } from '../services/account';
 import { smallBackdrop } from '../services/api';
 import { episodeCode, formatRemaining } from '../services/format';
 
 export default function ContinueWatchingRow({ entries = [], onResume, onRemove, onViewDetails }) {
+  const user = useUser();
   if (!entries.length) return null;
 
   return (
     <section className="section-wrapper">
-      <SectionHeader title="Continue watching" />
+      <SectionHeader title={user ? `Continue watching, ${user.name}` : 'Continue watching'} />
       <CarouselRow label="Continue watching">
         {entries.map((entry) => {
           const { item } = entry;

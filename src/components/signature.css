@@ -1,0 +1,46 @@
+/* The maker's branding: the opening screen and the signature in Settings */
+
+/* Holds only the letters of the name (Bricolage Grotesque ExtraBold, SIL Open Font License) */
+@font-face {
+  font-family: 'Maker';
+  font-weight: 800;
+  font-display: block;
+  src: url('../assets/fonts/bricolage-grotesque-signature.woff2') format('woff2');
+}
+
+.maker-name { display: inline-flex; flex-direction: column; align-items: center; }
+.maker-letters { display: flex; font: 800 1em/1.15 'Maker', var(--font-display); letter-spacing: -0.024em; }
+.maker-wave { display: flex; align-items: flex-end; gap: 0.17em; height: 1em; font-size: 0.44em; }
+.maker-wave > span { width: 0.21em; border-radius: 0.17em; transform-origin: bottom; animation: waveRise 0.5s cubic-bezier(0.33, 1, 0.68, 1) both; animation-delay: calc(var(--wait, 0s) + var(--i) * 0.044s); }
+/* The sky is made for a dark background */
+[data-theme='light'] .maker-name { filter: brightness(0.72) saturate(1.35); }
+
+.signature { display: flex; align-items: center; justify-content: center; gap: 0.9rem; padding: 2.25rem 0 1rem; }
+.signature .maker-name { font-size: 1.7rem; }
+.signature-text { font-size: 0.8rem; line-height: 1.45; color: var(--dim); }
+
+.intro { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg); cursor: default; user-select: none; -webkit-user-select: none; }
+.intro.is-leaving { opacity: 0; transform: scale(1.06); pointer-events: none; transition: opacity 0.5s ease, transform 0.5s ease; }
+.intro-content { display: flex; flex-direction: column; align-items: center; font-size: 1rem; }
+.intro-mark { position: relative; display: grid; place-items: center; width: 5.75em; height: 5.75em; border-radius: 1.4em; background: var(--accent-color); color: var(--on-accent); animation: introPop 0.62s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.intro-mark svg { width: 2.6em; height: 2.6em; }
+.intro-mark::after { content: ''; position: absolute; inset: 0; border: 2px solid var(--accent-color); border-radius: inherit; animation: introRing 0.9s 0.26s ease-out both; }
+.intro-line { display: flex; align-items: center; gap: 0.42em; margin-top: 2em; font-size: 1.06em; font-weight: 600; color: var(--muted); }
+.intro-line > span { animation: rise 0.42s var(--ease) both; animation-delay: 0.38s; }
+.intro-line > span:last-child { animation-delay: 0.64s; }
+.intro-line > .intro-heart { display: flex; color: #ff6b5b; animation: introPop 0.42s 0.52s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.intro-heart svg { width: 1.2em; height: 1.2em; animation: introBeat 0.95s 0.95s ease-out 2 both; }
+.intro .maker-name { --wait: 1.1s; font-size: 3.6em; margin-top: 0.05em; }
+.intro .maker-letters > span { animation: introLetter 0.52s cubic-bezier(0.3, 1.4, 0.5, 1) both; animation-delay: calc(0.78s + var(--i) * 0.075s); }
+.tv-mode .intro-content { font-size: 1.3rem; }
+
+@keyframes waveRise { from { transform: scaleY(0.15); } to { transform: none; } }
+@keyframes introPop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+@keyframes introRing { from { opacity: 0.8; transform: none; } to { opacity: 0; transform: scale(1.7); } }
+@keyframes introLetter { from { opacity: 0; transform: translateY(0.45em) scale(0.6); } to { opacity: 1; transform: none; } }
+/* Twice, like a heart does */
+@keyframes introBeat { 0%, 70%, 100% { transform: none; } 14% { transform: scale(1.35); } 28% { transform: scale(1.07); } 42% { transform: scale(1.28); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .intro *, .intro *::after, .maker-wave > span { animation-delay: 0s !important; }
+}

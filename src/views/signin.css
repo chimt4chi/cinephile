@@ -1,0 +1,33 @@
+/* The sign-in page, and the account forms in Settings */
+.signin { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(2rem + var(--sat)) max(1.25rem, var(--sar)) calc(1rem + var(--sab)) max(1.25rem, var(--sal)); }
+.signin-box { width: 100%; max-width: 25rem; display: flex; flex-direction: column; gap: 1rem; }
+.signin-box h1 { font-size: 2rem; font-weight: 700; margin-bottom: 0.25rem; }
+.signin-brand { display: flex; align-items: center; gap: 0.6rem; font: 700 1.2rem var(--font-display); letter-spacing: -0.02em; }
+.signin-field { position: relative; display: flex; flex-direction: column; gap: 0.35rem; }
+.signin-field label { font-size: 0.9rem; font-weight: 600; }
+.signin-field input { width: 100%; height: 3rem; padding: 0 0.9rem; border: 0; border-radius: var(--radius-m); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 1rem; color: var(--text); }
+.signin-field input:focus { outline: 0; box-shadow: inset 0 0 0 2px var(--accent-text); }
+.signin-field:has(.signin-show) input { padding-right: 4.5rem; }
+.signin-show { position: absolute; right: 0.9rem; top: 2rem; }
+.signin-hint { font-size: 0.82rem; color: var(--muted); }
+.signin-error { min-height: 1.4rem; font-size: 0.92rem; font-weight: 600; color: #ff8a7a; }
+[data-theme='light'] .signin-error { color: #b3261e; }
+.signin-submit { width: 100%; }
+.signin-notice { font-size: 0.82rem; line-height: 1.5; color: var(--muted); }
+
+/* TV: fields on the left, the keyboard that fills them on the right */
+.signin.is-tv { flex-direction: row; gap: 4rem; padding: 1.5rem 3rem; }
+.is-tv .signin-box { max-width: 24rem; gap: 0.6rem; }
+.is-tv .signin-box h1 { font-size: 1.7rem; }
+.tv-mode .is-tv .brand-mark svg { width: 0.85rem; height: 0.85rem; }
+.is-tv .signin-notice { font-size: 0.85rem; }
+.signin-tv-field { display: flex; flex-direction: column; min-height: 3.5rem; padding: 0.45rem 0.9rem; border-radius: var(--radius-m); background: var(--surface); text-align: left; }
+.signin-tv-field span { font-size: 0.85rem; color: var(--muted); }
+.signin-tv-field strong { font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+.signin-tv-field em { font-style: normal; font-weight: 400; font-size: 0.9rem; color: var(--dim); }
+.signin-tv-field.active { box-shadow: inset 0 0 0 0.125rem var(--accent-color); }
+.is-tv .tv-keyboard { flex: 0 0 24rem; }
+
+.account-form { flex: 1 1 100%; display: flex; flex-direction: column; gap: 0.9rem; max-width: 25rem; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.account-done { font-size: 0.92rem; color: var(--muted); }

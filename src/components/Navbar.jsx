@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Download, Play } from 'lucide-react';
 import RouteLink from './RouteLink';
+import { useUser } from '../services/account';
+import { canSelfUpdate } from '../services/otaService';
+import { LATEST_APK_URL } from '../services/updateCheck';
 import { HOME, MOVIES, TV_SHOWS, WATCHLIST, SEARCH, SETTINGS } from '../services/navItems';
 
 const LINKS = [HOME, MOVIES, TV_SHOWS, WATCHLIST];
@@ -20,6 +23,7 @@ export default function Navbar({ currentView, onGo, overArt = false, onBack = nu
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  const user = useUser();
   const floating = overArt && !scrolled;
   const SearchIcon = SEARCH.icon;
   const SettingsIcon = SETTINGS.icon;
@@ -60,6 +64,19 @@ export default function Navbar({ currentView, onGo, overArt = false, onBack = nu
             <span>Search</span>
             <kbd>/</kbd>
           </RouteLink>
+          {/* In a browser only: the installed apps update themselves */}
+          {!canSelfUpdate && (
+            <a className="btn-secondary nav-download" href={LATEST_APK_URL} aria-label="Download the Android app" title="Download the Android app">
+              <Download size={17} aria-hidden="true" />
+              <span>Download</span>
+            </a>
+          )}
+          {user && (
+            <RouteLink {...link('settings')} className="nav-user" aria-label={`${user.name}, your account`} title="Your account">
+              <span className="nav-avatar" aria-hidden="true">{[...user.name][0].toUpperCase()}</span>
+              <span className="truncate">{user.name}</span>
+            </RouteLink>
+          )}
           <RouteLink {...link('settings')} className="icon-btn" aria-label="Settings" title="Settings">
             <SettingsIcon size={20} />
           </RouteLink>

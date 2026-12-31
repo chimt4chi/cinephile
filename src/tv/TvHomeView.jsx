@@ -5,6 +5,7 @@ import Backdrop from '../components/Backdrop';
 import EmptyState from '../components/EmptyState';
 import { episodeCode, formatRemaining } from '../services/format';
 import { CATALOGS, getCatalog, getLatest, getDetails, peekDetails, smallBackdrop } from '../services/api';
+import { useUser } from '../services/account';
 import { useAsync } from '../services/useAsync';
 import { isReturning } from '../services/router';
 import { isRepeating } from '../services/tv';
@@ -165,6 +166,7 @@ const NO_ITEMS = [];
 // the focused row sits at the top and the focused card at the left edge. Rows and cards move
 // with transforms, which the TV's graphics chip does without laying out the page again.
 export default function TvHomeView({ continueWatching = [], onResume, onViewDetails }) {
+  const user = useUser();
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState({}); // source id -> first title, or null when it has none
   const [range, setRange] = useState(() => {
@@ -225,7 +227,7 @@ export default function TvHomeView({ continueWatching = [], onResume, onViewDeta
             <Row
               index={0}
               id="continue"
-              title="Continue watching"
+              title={user ? `Continue watching, ${user.name}` : 'Continue watching'}
               items={continueWatching}
               near={near(0)}
               wide

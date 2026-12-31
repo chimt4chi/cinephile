@@ -131,6 +131,7 @@ html.tv-mode {
 .tv-keyboard { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.35rem; }
 .tv-key { height: 2.55rem; display: grid; place-items: center; border-radius: var(--radius-s); background: var(--surface); font-size: 1.05rem; font-weight: 600; }
 .tv-key.wide { grid-column: span 2; font-size: 0.95rem; }
+.tv-key.half { grid-column: span 3; font-size: 0.95rem; }
 .tv-search-results { flex: 1; min-width: 0; }
 .tv-search-results .search-block:first-child { margin-top: 0; }
 .tv-search-results .filter-bar { margin: 0 0 1rem; padding: 0; }

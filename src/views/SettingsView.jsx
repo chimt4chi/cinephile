@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
+import AccountSetting from '../components/AccountSetting';
 import Segmented from '../components/Segmented';
+import Signature from '../components/Signature';
 import Toggle from '../components/Toggle';
 import { ACCENT_COLORS } from '../services/accents';
 import { CURRENT_APP_VERSION, canSelfUpdate, getInstalledVersion } from '../services/otaService';
@@ -30,6 +32,8 @@ export default function SettingsView({ theme, onTheme, settings, onSettings, his
   return (
     <div className="page settings">
       <h1 className="page-title">Settings</h1>
+
+      <AccountSetting />
 
       {/* The TV interface is always dark: a bright screen is hard to watch from the sofa */}
       {!isTv() && (
@@ -79,6 +83,8 @@ export default function SettingsView({ theme, onTheme, settings, onSettings, his
           <a className="btn-secondary" href={LATEST_APK_URL}>Get the Android app</a>
         )}
       </Setting>
+
+      <Signature />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { ArrowLeft, Captions, Check, Info, Play, Plus, Repeat, SkipBack, SkipForward, SlidersHorizontal } from 'lucide-react';
 import { buildEmbedUrl, getDetails } from '../services/api';
+import { reportWatching } from '../services/activity';
 import { isTv } from '../services/tv';
 import { isNativeApp, setKeepAwake, setPlayerControls, setRemoteMode, engagePlayer, onRemoteKey } from '../services/native';
 import { playerControlsState, playerLayout, sendPlayerKey } from '../services/playerControls';
@@ -118,6 +119,12 @@ export default function PlayerView({
     });
   }, [item.key, current, resumeAt, details.title]);
 
+  // Who is watching what, for the owner's dashboard (see services/activity.js)
+  useEffect(() => {
+    if (details.title) reportWatching({ key: item.key, type: item.type, title: details.title, poster: details.poster, season: current?.season, episode: current?.episode });
+  }, [item.key, item.type, details.title, details.poster, current]);
+  useEffect(() => () => reportWatching(null), []);
+
   // A new source needs to be focused by the remote again
   useEffect(() => {
     engagedRef.current = false;
@@ -146,13 +153,17 @@ export default function PlayerView({
       // The player is up: hand it the remote
       engage();
       if (['playing', 'paused', 'seeked', 'completed'].includes(status)) {
+        reportWatching({
+          key: item.key, type: item.type, title: d.title, poster: d.poster, season: c?.season, episode: c?.episode, position: time, duration: dur,
+          playing: status === 'seeked' ? undefined : status === 'playing',
+        });
         save({ item: d, season: c?.season ?? null, episode: c?.episode ?? null, currentTime: time, duration: dur });
       }
       if (status === 'completed' && auto && next) go(next);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, [engage]);
+  }, [engage, item.key, item.type]);
 
   // ---- TV remote ------------------------------------------------------------------------
   // While the panel is closed the remote belongs to the player; Back leaves the player.

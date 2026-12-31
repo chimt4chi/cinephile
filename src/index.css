@@ -153,9 +153,13 @@ html:not(.tv-mode) .main-content { animation: fadeIn 0.16s ease both; }
   display: inline-flex; align-items: center; gap: 0.6rem; height: 2.5rem; padding: 0 0.6rem 0 0.85rem; min-width: 12.5rem;
   border-radius: var(--radius-m); background: rgba(128, 122, 134, 0.22); color: var(--muted); font-size: 0.92rem; transition: background-color 0.15s;
 }
+.nav-actions .nav-download { min-height: 2.5rem; padding: 0.3rem 0.95rem; font-size: 0.92rem; white-space: nowrap; }
+.is-floating .nav-actions .nav-download { background: rgba(var(--bg-rgb), 0.6); }
 .nav-search:hover { background: rgba(128, 122, 134, 0.36); color: var(--text); }
 .nav-search kbd { margin-left: auto; min-width: 1.4rem; text-align: center; font: 500 0.78rem/1.4rem var(--font-body); border-radius: 5px; border: 1px solid var(--line-strong); }
 
+.nav-user { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 2.5rem; max-width: 11rem; font-size: 0.92rem; font-weight: 600; border-radius: var(--radius-m); }
+.nav-avatar { display: grid; place-items: center; flex-shrink: 0; width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent-color); color: var(--on-accent); font-size: 0.88rem; font-weight: 700; }
 .bottom-nav { display: none; }
 
 .status-stack {
@@ -446,6 +450,12 @@ html:not(.tv-mode) .main-content { animation: fadeIn 0.16s ease both; }
 .player-bar { display: flex; align-items: center; gap: 0.5rem; height: calc(3.5rem + var(--sat)); padding: var(--sat) var(--gutter-r) 0 max(0.5rem, calc(var(--gutter-l) - 0.6rem)); }
 .player-bar-title { font: 600 1.02rem var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-frame-wrap { background: #000; min-width: 0; }
+/* The provider draws a linked wordmark inside its cross-origin frame.
+   Clip just that area so the underlying black background shows through. */
+iframe.player-frame {
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    89% 6%, 98% 6%, 98% 11%, 89% 11%, 89% 6%, 0 0);
+}
 .player-frame { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 9.5rem); border: 0; }
 .player-error { display: grid; place-items: center; padding: 1rem; text-align: center; color: #b5b0b8; }
 .player-info { padding: 1.25rem var(--gutter-r) 0 var(--gutter-l); min-width: 0; }
@@ -502,6 +512,9 @@ html:not(.tv-mode) .main-content { animation: fadeIn 0.16s ease both; }
 @media (max-width: 1100px) {
   .nav-search { min-width: 0; padding-right: 0.85rem; }
   .nav-search kbd { display: none; }
+  .nav-user .truncate { display: none; }
+  .nav-actions .nav-download { width: 2.5rem; padding: 0; }
+  .nav-download span { display: none; }
   .hero-picker { display: none; }
 }
 
