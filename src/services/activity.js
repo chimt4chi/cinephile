@@ -1,7 +1,7 @@
 import { isSignedIn, post } from './account';
 
 // Tells the server, once a minute while Cinephile is on screen, that it is open and what is
-// playing. The sign-in page and Settings say so.
+// playing.
 
 const EVERY_MS = 60000;
 // Pausing and skipping around quickly is one report, not many

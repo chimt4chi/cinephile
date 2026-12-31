@@ -13,14 +13,12 @@
 .signin-error { min-height: 1.4rem; font-size: 0.92rem; font-weight: 600; color: #ff8a7a; }
 [data-theme='light'] .signin-error { color: #b3261e; }
 .signin-submit { width: 100%; }
-.signin-notice { font-size: 0.82rem; line-height: 1.5; color: var(--muted); }
 
 /* TV: fields on the left, the keyboard that fills them on the right */
 .signin.is-tv { flex-direction: row; gap: 4rem; padding: 1.5rem 3rem; }
 .is-tv .signin-box { max-width: 24rem; gap: 0.6rem; }
 .is-tv .signin-box h1 { font-size: 1.7rem; }
 .tv-mode .is-tv .brand-mark svg { width: 0.85rem; height: 0.85rem; }
-.is-tv .signin-notice { font-size: 0.85rem; }
 .signin-tv-field { display: flex; flex-direction: column; min-height: 3.5rem; padding: 0.45rem 0.9rem; border-radius: var(--radius-m); background: var(--surface); text-align: left; }
 .signin-tv-field span { font-size: 0.85rem; color: var(--muted); }
 .signin-tv-field strong { font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }

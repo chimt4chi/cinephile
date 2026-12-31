@@ -13,7 +13,6 @@ const FIELDS = {
   username: { label: 'Username', hint: '3 to 20 letters, numbers, dots or underscores.', autoComplete: 'username', maxLength: 20, autoCapitalize: 'none', spellCheck: false },
   password: { label: 'Password', hint: 'At least 8 characters.', maxLength: 200 },
 };
-const NOTICE = 'Cinephile records when you use it and what you watch. The person who runs Cinephile can see this with your name. What you watched is deleted after 90 days.';
 
 /** On a TV the whole room can read along: only a password's last letter shows, to check typing. */
 const shown = (field, value) => (field === 'password' ? '•'.repeat(Math.max(0, value.length - 1)) + value.slice(-1) : value);
@@ -80,7 +79,6 @@ export default function SignInView() {
           ))}
           {message}
           <button type="button" className="btn-secondary signin-submit" aria-disabled={busy} onClick={submit}>{buttonText}</button>
-          <p className="signin-notice">{NOTICE}</p>
         </div>
         <TvKeyboard key={active} full value={values[active]} onChange={(value) => change(active, value)} />
       </main>
@@ -119,7 +117,6 @@ export default function SignInView() {
         })}
         {message}
         <button type="submit" className="btn-primary signin-submit" disabled={busy}>{buttonText}</button>
-        <p className="signin-notice">{NOTICE}</p>
       </form>
       <Signature />
     </main>

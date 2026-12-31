@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { ArrowLeft, Captions, Check, Info, Play, Plus, Repeat, SkipBack, SkipForward, SlidersHorizontal } from 'lucide-react';
 import { buildEmbedUrl, getDetails } from '../services/api';
+import PlayerBrandCover from './PlayerBrandCover';
 import { reportWatching } from '../services/activity';
 import { isTv } from '../services/tv';
 import { isNativeApp, setKeepAwake, setPlayerControls, setRemoteMode, engagePlayer, onRemoteKey } from '../services/native';
+import { isDesktopApp } from '../services/desktop';
 import { playerControlsState, playerLayout, sendPlayerKey } from '../services/playerControls';
 import { useBackHandler } from '../services/backStack';
 import { episodeCode } from '../services/format';
@@ -289,6 +291,7 @@ export default function PlayerView({
         ) : (
           <div className="player-frame player-error">This title can't be played right now.</div>
         )}
+        {src && !isNativeApp && !isDesktopApp && <PlayerBrandCover />}
       </div>
 
       {tvMode ? (

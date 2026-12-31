@@ -56,7 +56,7 @@ export default function AccountSetting() {
     <div className="setting">
       <div className="setting-text">
         <h2>{user.name}</h2>
-        <p>Signed in as {user.username}. When you use Cinephile and what you watch is recorded with your name, and what you watched is deleted after 90 days.</p>
+        <p>Signed in as {user.username}.</p>
       </div>
       <div className="account-actions">
         {/* Typing is slow with a remote: these are for a phone or computer */}
