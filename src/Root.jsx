@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import App from './App';
 import Intro from './components/Intro';
-import SignInView from './views/SignInView';
+import SignedOut from './components/SignedOut';
 import { startActivity } from './services/activity';
 import { useUser } from './services/account';
 
@@ -11,7 +11,7 @@ export default function Root() {
   useEffect(() => (signedIn ? startActivity() : undefined), [signedIn]);
   return (
     <>
-      {signedIn ? <App /> : <SignInView />}
+      {signedIn ? <App /> : <SignedOut />}
       <Intro />
     </>
   );
