@@ -44,7 +44,7 @@ $certLine = (& $keytool -list -v -keystore $keystore -storepass $password -alias
 $certSha = ($certLine -replace '.*SHA256:\s*', '' -replace ':', '').Trim().ToLower()
 
 Set-Content -Path $secretsFile -Encoding ASCII -Value @"
-Add these at GitHub > chimt4chi/cinephile > Settings > Secrets and variables > Actions.
+Add these at GitHub > chimt4chi/cinephile-app > Settings > Secrets and variables > Actions.
 
 Secrets (Repository secrets):
   CINEPHILE_KEYSTORE_BASE64 = (the long line below)

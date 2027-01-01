@@ -44,5 +44,5 @@ git push origin $tag
 
 Write-Host ""
 Write-Host "==> $current -> $new pushed as $tag."
-Write-Host "Follow the build: https://github.com/chimt4chi/cinephile/actions"
+Write-Host "Follow the build: https://github.com/chimt4chi/cinephile-app/actions"
 Write-Host "Release page:     https://github.com/chimt4chi/cinephile/releases/tag/$tag"

@@ -1,6 +1,8 @@
 name: Release apps
 
 # Push a tag like v1.2.0 (scripts/release.ps1 does it) to build, sign and publish a release.
+# The code is private; releases go to the public repository chimt4chi/cinephile, where installed
+# apps look for them. RELEASES_TOKEN is an access key that may write to that repository only.
 # Installed apps find it through its update.json (or the GitHub "latest release" API) and update themselves.
 # Run manually (workflow_dispatch) to get a signed APK artifact without publishing anything.
 on:
@@ -9,18 +11,36 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # Before building for minutes: can the result be published?
+  access:
+    name: Check access to the public repository
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret RELEASES_TOKEN is missing."
+            exit 1
+          fi
+          if [ "$(gh api repos/chimt4chi/cinephile --jq '(.private | not) and .permissions.push')" != "true" ]; then
+            echo "::error::RELEASES_TOKEN can't write to chimt4chi/cinephile, or that repository isn't public."
+            exit 1
+          fi
+
   windows:
     name: Build Windows installer
+    needs: access
+    if: ${{ !failure() && !cancelled() }}
     runs-on: windows-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -40,6 +60,7 @@ jobs:
   release:
     name: Build, sign and publish
     needs: windows
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     env:
       CINEPHILE_KEYSTORE_PASSWORD: ${{ secrets.CINEPHILE_KEYSTORE_PASSWORD }}
@@ -151,6 +172,8 @@ jobs:
         if: env.IS_TAG == 'true'
         uses: softprops/action-gh-release@v3
         with:
+          repository: chimt4chi/cinephile
+          token: ${{ secrets.RELEASES_TOKEN }}
           tag_name: ${{ github.ref_name }}
           name: Cinephile ${{ github.ref_name }}
           body_path: notes.md
