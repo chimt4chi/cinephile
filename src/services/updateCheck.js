@@ -59,6 +59,15 @@ export function shouldAutoCheck({ launch, lastCheck, now }) {
   return launch || lastCheck > now || now - lastCheck >= RECHECK_AFTER_MS;
 }
 
+// An update that was fetched this often and still isn't installed has to be offered instead
+const MAX_SILENT_TRIES = 4;
+
+/** The record to keep for one more background update to `version`, or null when it had its chances. */
+export function nextSilentTry(saved, version) {
+  const count = saved?.version === version && Number.isInteger(saved.count) ? saved.count : 0;
+  return count < MAX_SILENT_TRIES ? { version, count: count + 1 } : null;
+}
+
 export function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return null;
   const mb = bytes / (1024 * 1024);

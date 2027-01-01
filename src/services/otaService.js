@@ -1,6 +1,6 @@
 import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { APK_ASSET_NAME, WINDOWS_ASSET_NAME, loadRelease, parseRelease, formatBytes, shouldAutoCheck } from './updateCheck';
+import { APK_ASSET_NAME, WINDOWS_ASSET_NAME, loadRelease, parseRelease, formatBytes, nextSilentTry, shouldAutoCheck } from './updateCheck';
 import { desktop, isDesktopApp } from './desktop';
 
 // Native side: OtaUpdaterPlugin.java
@@ -16,6 +16,7 @@ const KEYS = {
   LAST_CHECK: 'cinephile_ota_last_check',
   DISMISSED_VERSION: 'cinephile_ota_dismissed_version',
   DISMISSED_AT: 'cinephile_ota_dismissed_at',
+  SILENT_TRIES: 'cinephile_ota_silent_tries',
 };
 const DISMISS_FOR_MS = 24 * 60 * 60 * 1000;
 
@@ -91,12 +92,46 @@ export async function openInstallSettings() {
   await OtaUpdater.openInstallSettings().catch(() => {});
 }
 
+let preparing = null; // { version, done: Promise<boolean> }
+
+async function prepare(update) {
+  try {
+    const next = nextSilentTry(JSON.parse(localStorage.getItem(KEYS.SILENT_TRIES)), update.latestVersion);
+    if (!next) return false;
+    const ready = isDesktopApp
+      ? await desktop.prepareUpdate()
+      : (await OtaUpdater.prepareSilentUpdate({ url: update.downloadUrl, sha256: update.sha256 })).ready;
+    if (ready) localStorage.setItem(KEYS.SILENT_TRIES, JSON.stringify(next));
+    return Boolean(ready);
+  } catch (error) {
+    console.warn('Background update failed:', error);
+    return false;
+  }
+}
+
+/**
+ * Fetches the update in the background. It installs itself when the app is closed (Windows) or
+ * left (Android 12 and newer). Resolves to false when the person has to be asked instead.
+ */
+export function updateSilently(update) {
+  if (!isDesktopApp && !isNative) return Promise.resolve(false);
+  if (preparing?.version !== update.latestVersion) {
+    const mine = { version: update.latestVersion, done: prepare(update) };
+    preparing = mine;
+    // Android may have been unable to install it: the next check looks again
+    if (isNative) mine.done.then(() => { if (preparing === mine) preparing = null; });
+  }
+  return preparing.done;
+}
+
 /**
  * Downloads and verifies the update. Android then opens the system installer; on Windows the
  * user restarts the app when ready (installDownloadedUpdate).
  * `onProgress` receives { status, progress, downloaded, total, speed, error }.
  */
 export async function downloadAndInstall(update, onProgress) {
+  // Only one download at a time
+  const ready = await preparing?.done;
   const report = (e) => onProgress?.({
     status: e.status,
     progress: e.progress ?? 0,
@@ -105,6 +140,10 @@ export async function downloadAndInstall(update, onProgress) {
     speed: e.bytesPerSec ? `${formatBytes(e.bytesPerSec)}/s` : null,
     error: e.error,
   });
+  if (isDesktopApp && ready && preparing.version === update.latestVersion) {
+    report({ status: 'completed', progress: 100 });
+    return;
+  }
   if (isDesktopApp) {
     const stop = desktop.onUpdateProgress(e => report({ ...e, status: 'downloading' }));
     try {

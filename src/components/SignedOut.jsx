@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import SignInView from '../views/SignInView';
 import { handleBackPress, useBackHandler } from '../services/backStack';
-import { checkForAppUpdate } from '../services/otaService';
+import { checkForAppUpdate, updateSilently } from '../services/otaService';
 
 const UpdateModal = lazy(() => import('./UpdateModal'));
 
@@ -17,8 +17,9 @@ export default function SignedOut() {
 
   useEffect(() => {
     let active = true;
-    checkForAppUpdate({ launch: true }).then(info => {
-      if (active && info?.hasUpdate && !info.isDismissed) setUpdate(info);
+    checkForAppUpdate({ launch: true }).then(async (info) => {
+      if (!info?.hasUpdate || await updateSilently(info)) return;
+      if (active && !info.isDismissed) setUpdate(info);
     }).catch(() => {});
     return () => { active = false; };
   }, []);

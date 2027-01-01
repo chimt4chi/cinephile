@@ -22,6 +22,8 @@ const PERMISSIONS = new Set(['fullscreen', 'mediaKeySystem']);
 const playerScript = fs.readFileSync(path.join(DIST, 'player-frame.js'), 'utf8');
 
 let win = null;
+// An update downloaded in the background is installed when the app is closed
+let installOnQuit = false;
 
 // A real origin (not file://) so storage, modules and fetch behave as on the web
 protocol.registerSchemesAsPrivileged([
@@ -151,15 +153,26 @@ function registerIpc() {
     return fn(event);
   });
   handle('update:latest', () => latestRelease());
-  handle('update:download', (event) => downloadUpdate({
-    installedVersion: app.getVersion(),
-    dir: path.join(app.getPath('temp'), 'cinephile-update'),
-    onProgress: (progress) => {
-      if (!event.sender.isDestroyed()) event.sender.send('update:progress', progress);
-    },
-  }));
+  const download = (event) => {
+    installOnQuit = false;
+    return downloadUpdate({
+      installedVersion: app.getVersion(),
+      dir: path.join(app.getPath('temp'), 'cinephile-update'),
+      onProgress: (progress) => {
+        if (!event.sender.isDestroyed()) event.sender.send('update:progress', progress);
+      },
+    });
+  };
+  handle('update:download', download);
+  handle('update:prepare', async (event) => {
+    if (!app.isPackaged) return false;
+    await download(event);
+    installOnQuit = true;
+    return true;
+  });
   handle('update:cancel', () => cancelUpdate());
   handle('update:install', async () => {
+    installOnQuit = false;
     await runInstaller();
     app.quit();
   });
@@ -175,6 +188,12 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', (event) => {
+    if (!installOnQuit) return;
+    installOnQuit = false;
+    event.preventDefault();
+    runInstaller({ reopen: false }).catch(error => console.warn('Update not installed:', error.message)).finally(() => app.quit());
+  });
 
   app.whenReady().then(() => {
     protocol.handle(APP_SCHEME, async (request) => {

@@ -10,7 +10,7 @@ const PROGRESS_EVERY_MS = 200;
 const CHECK_TIMEOUT_MS = 12000;
 
 let controller = null;
-let readyInstaller = null;
+let ready = null; // { file, sha256 }
 
 /** The latest release as GitHub describes it, or null if there is none. */
 export function latestRelease({ fetchImpl = fetch, signal } = {}) {
@@ -25,7 +25,7 @@ export async function downloadUpdate({ installedVersion, dir, onProgress, fetchI
   if (controller) throw new Error('An update is already downloading');
   controller = new AbortController();
   const { signal } = controller;
-  readyInstaller = null;
+  ready = null;
   let file = null;
   try {
     const update = parseRelease(await latestRelease({ fetchImpl, signal }), installedVersion, WINDOWS_ASSET_NAME);
@@ -65,7 +65,7 @@ export async function downloadUpdate({ installedVersion, dir, onProgress, fetchI
       await out.close();
     }
     if (hash.digest('hex') !== expected) throw new Error('Checksum mismatch, download rejected');
-    readyInstaller = file;
+    ready = { file, sha256: expected };
   } catch (error) {
     if (file) await fs.promises.rm(file, { force: true }).catch(() => {});
     throw signal.aborted ? new Error('Update cancelled') : error;
@@ -78,10 +78,17 @@ export function cancelUpdate() {
   controller?.abort();
 }
 
-/** Starts the verified installer; the app must quit right after so its files can be replaced. */
-export async function runInstaller() {
-  if (!readyInstaller) throw new Error('No verified update to install');
-  const child = spawn(readyInstaller, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' });
+/**
+ * Starts the verified installer; the app must quit right after so its files can be replaced.
+ * With `reopen`, the installer opens the new version when it is done.
+ */
+export async function runInstaller({ reopen = true, spawnImpl = spawn } = {}) {
+  if (!ready) throw new Error('No verified update to install');
+  // It may have been downloaded hours ago
+  const hash = createHash('sha256');
+  for await (const chunk of fs.createReadStream(ready.file)) hash.update(chunk);
+  if (hash.digest('hex') !== ready.sha256) throw new Error('Checksum mismatch, update not installed');
+  const child = spawnImpl(ready.file, ['--updated', '/S', ...(reopen ? ['--force-run'] : [])], { detached: true, stdio: 'ignore' });
   await new Promise((resolve, reject) => {
     child.once('spawn', resolve);
     child.once('error', reject);

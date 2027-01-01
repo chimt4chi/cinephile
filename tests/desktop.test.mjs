@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -57,6 +58,15 @@ test('a Windows update is kept only when its checksum matches', async (t) => {
   await downloadUpdate({ installedVersion: '1.0.0', dir, fetchImpl: serve(digest), onProgress: p => progress.push(p) });
   assert.deepEqual(fs.readFileSync(file), EXE);
   assert.equal(progress[0].downloadedBytes, EXE.length);
+
+  const runs = [];
+  const spawnImpl = (exe, args) => { runs.push([exe, args]); return Object.assign(new EventEmitter(), { unref() {}, once(name, fn) { if (name === 'spawn') fn(); } }); };
+  await runInstaller({ reopen: false, spawnImpl });
+  await runInstaller({ spawnImpl });
+  assert.deepEqual(runs, [[file, ['--updated', '/S']], [file, ['--updated', '/S', '--force-run']]]);
+  fs.appendFileSync(file, 'changed since');
+  await assert.rejects(runInstaller({ spawnImpl }), /Checksum/);
+  assert.equal(runs.length, 2);
 
   await assert.rejects(downloadUpdate({ installedVersion: '1.0.0', dir, fetchImpl: serve('sha256:' + '0'.repeat(64)) }), /Checksum/);
   assert.equal(fs.existsSync(file), false);

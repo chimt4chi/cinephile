@@ -26,7 +26,7 @@ import { titleFromRoute, resolveStart } from './services/playback';
 import { isTv } from './services/tv';
 import TvSideNav from './tv/TvSideNav';
 import TvHomeView from './tv/TvHomeView';
-import { checkForAppUpdate } from './services/otaService';
+import { checkForAppUpdate, updateSilently } from './services/otaService';
 import { friendlyCheckError } from './services/updateCheck';
 import { desktop } from './services/desktop';
 
@@ -93,8 +93,8 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    const check = (options) => checkForAppUpdate(options).then(info => {
-      if (!active || !info?.hasUpdate) return;
+    const check = (options) => checkForAppUpdate(options).then(async (info) => {
+      if (!active || !info?.hasUpdate || await updateSilently(info) || !active) return;
       setUpdate(prev => (prev?.latestVersion === info.latestVersion ? prev : info));
       // Never pop over a playing video; the navbar / rail button stays available
       if (!info.isDismissed && viewRef.current !== 'player') setIsUpdateOpen(true);

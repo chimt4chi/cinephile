@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('cinephileDesktop', {
   setTheme: (theme) => ipcRenderer.send('theme', theme),
   latestRelease: () => ipcRenderer.invoke('update:latest'),
   downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  prepareUpdate: () => ipcRenderer.invoke('update:prepare'),
   cancelUpdate: () => ipcRenderer.invoke('update:cancel'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   onUpdateProgress: (handler) => {

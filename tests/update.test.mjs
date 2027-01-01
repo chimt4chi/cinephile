@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadRelease, friendlyCheckError, LATEST_RELEASE_FILE, LATEST_RELEASE_API, shouldAutoCheck, compareVersions, parseRelease, changelogLines, friendlyUpdateError, APK_ASSET_NAME, LATEST_APK_URL, WINDOWS_ASSET_NAME } from '../src/services/updateCheck.js';
+import { nextSilentTry, loadRelease, friendlyCheckError, LATEST_RELEASE_FILE, LATEST_RELEASE_API, shouldAutoCheck, compareVersions, parseRelease, changelogLines, friendlyUpdateError, APK_ASSET_NAME, LATEST_APK_URL, WINDOWS_ASSET_NAME } from '../src/services/updateCheck.js';
 
 const release = (overrides = {}) => ({
   tag_name: 'v1.2.0',
@@ -111,4 +111,13 @@ test('update errors are shown in plain language, never raw', () => {
 
 test('the stable download link points at the latest release asset', () => {
   assert.equal(LATEST_APK_URL, 'https://github.com/chimt4chi/cinephile/releases/latest/download/Cinephile.apk');
+});
+
+test('an update that never gets installed in the background is offered after a few tries', () => {
+  let saved = null;
+  for (let i = 1; i <= 4; i++) saved = nextSilentTry(saved, '1.5.0');
+  assert.deepEqual(saved, { version: '1.5.0', count: 4 });
+  assert.equal(nextSilentTry(saved, '1.5.0'), null);
+  assert.deepEqual(nextSilentTry(saved, '1.5.1'), { version: '1.5.1', count: 1 });
+  assert.deepEqual(nextSilentTry({ version: '1.5.0', count: 'x' }, '1.5.0'), { version: '1.5.0', count: 1 });
 });
