@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { countDownloads } from '../services/downloads';
+import { compareVersions } from '../services/updateCheck';
 import { act, load } from './api';
 import { ago, count, date, length, platformName, titleOf } from './format';
 import LoadChart from './LoadChart';
@@ -58,6 +59,7 @@ function Online({ online, now, onPerson, onVideo }) {
                 {w && (w.playing ? <><Play size={12} fill="currentColor" /> Playing</> : <><Pause size={12} fill="currentColor" /> Not playing</>)}
                 {w?.duration > 0 && ` · ${length(w.position)} of ${length(w.duration)}`}
                 {w && ' · '}{platformName(s.platform)}
+                {compareVersions(s.version, '1.4.1') < 0 && ` · version ${s.version}, can’t be stopped`}
                 {!w && now - s.seen_at > 90000 && ' · just left'}
               </p>
               {s.stopped_at

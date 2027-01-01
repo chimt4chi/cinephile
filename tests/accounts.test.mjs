@@ -133,26 +133,28 @@ test('the owner can stop videos for everyone, one person or old apps', async () 
   assert.equal((await report()).data.stop, null);
 
   await act({ action: 'stopvideo', id });
-  assert.match((await report()).data.stop, /this account/);
+  assert.match((await report()).data.stop, /^Stream failed/);
   assert.ok((await see(`view=person&id=${id}`)).data.user.stopped_at);
   await act({ action: 'allowvideo', id });
   assert.equal((await report()).data.stop, null);
 
   assert.equal((await act({ action: 'streams', minVersion: 'newest' })).status, 400);
   await act({ action: 'streams', minVersion: '1.10.0' });
-  assert.match((await report({ version: '1.9.9' })).data.stop, /Update the app/);
+  assert.match((await report({ version: '1.9.9' })).data.stop, /Update Cinephile/);
   assert.equal((await report({ version: '1.10.0' })).data.stop, null);
   assert.equal((await report({ platform: 'web', version: '1.4.0' })).data.stop, null);
 
-  // 1.4.0 can't show a stop: signed out once it plays something, then told why
+  // 1.4.0 can't show a stop. Nobody is signed out or kept from signing in because of one.
   const old = { platform: 'android', version: '1.4.0', knowsStops: undefined };
-  assert.equal((await report({ ...old, watching: null })).status, 200);
-  assert.equal((await report(old)).status, 401);
-  assert.equal((await report()).status, 401);
-  const again = await call(auth, { body: { action: 'login', username: 'streamer', password: 'correct horse', platform: 'android', version: '1.4.0' } });
-  assert.equal(again.status, 403);
-  assert.match(again.data.error, /Update the app/);
-  assert.equal((await register('newcomer', old)).status, 403);
+  assert.equal((await report(old)).status, 200);
+  assert.equal((await query('SELECT watching FROM sessions WHERE version = ? AND watching IS NOT NULL', '1.4.0')).map(r => JSON.parse(r.watching).playing).at(-1), true);
+  await act({ action: 'stopvideo', id });
+  await act({ action: 'streams', off: true, message: '' });
+  assert.equal((await login('streamer', 'correct horse')).status, 200);
+  assert.equal((await register('newcomer', old)).status, 200);
+  assert.match((await report()).data.stop, /^Stream failed/);
+  await act({ action: 'allowvideo', id });
+  await act({ action: 'streams', off: false });
   await act({ action: 'streams', minVersion: '' });
   assert.equal((await login('streamer', 'correct horse')).status, 200);
 });

@@ -1,12 +1,10 @@
 // Who may play videos right now. The owner decides on the dashboard; every open app hears it in
 // the answer to its next report (api/activity.js).
-import { query } from './db.js';
-import { Refusal } from './http.js';
 import { compareVersions } from '../../src/services/updateCheck.js';
 
-const PAUSED = 'Videos are paused right now. Please try again later.';
-const ACCOUNT = 'Videos are turned off for this account.';
-const OLD = 'This version of Cinephile can no longer play videos. Update the app to keep watching.';
+// Shown on the video itself. Nobody is signed out or kept from signing in.
+const FAILED = 'Stream failed. Please try again later.';
+const OLD = 'Stream failed. Update Cinephile, then try again.';
 
 /** Columns for a query on users `u`, read by stopFor. */
 export const STREAM_COLUMNS = `(SELECT at FROM stream_stops WHERE user_id = u.id) AS stopped_at,
@@ -23,19 +21,9 @@ export function stopFor({ stopped_at: stoppedAt, streams }, device) {
   const { off, message, minVersion } = readRules(streams);
   // The website is always the newest version
   if (minVersion && device.platform !== 'web' && compareVersions(device.version, minVersion) < 0) return OLD;
-  if (off) return message || PAUSED;
-  return stoppedAt ? ACCOUNT : null;
+  if (off) return message || FAILED;
+  return stoppedAt ? FAILED : null;
 }
 
-/**
- * Version 1.4.0 doesn't know about stopped videos, but it does sign out when told to. So it is
- * signed out when it plays one, and told why when it signs in again.
- */
+/** Apps before 1.4.1 ignore the answer and go on playing, so what they report stays true. */
 export const knowsStops = (body) => body.knowsStops === true;
-
-export async function refuseOldApp(body, device, userId = '') {
-  if (knowsStops(body)) return;
-  const [row] = await query(`SELECT ${STREAM_COLUMNS} FROM (SELECT ? AS id) u`, userId);
-  const stop = stopFor(row, device);
-  if (stop) throw new Refusal(403, stop);
-}

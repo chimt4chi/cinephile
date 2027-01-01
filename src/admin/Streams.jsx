@@ -50,7 +50,7 @@ export default function Streams({ rules, onChanged, onError }) {
         <form className="account-form" onSubmit={(e) => { e.preventDefault(); save({ off: true, message: text }, 'Stopped. Open apps notice within a minute.'); }}>
           <div className="signin-field">
             <label htmlFor="stop-message">Message people see (optional)</label>
-            <input id="stop-message" type="text" autoComplete="off" maxLength={200} placeholder="Videos are paused right now. Please try again later." value={text} onChange={e => setText(e.target.value)} />
+            <input id="stop-message" type="text" autoComplete="off" maxLength={200} placeholder="Stream failed. Please try again later." value={text} onChange={e => setText(e.target.value)} />
           </div>
           <div className="account-actions">
             <button type="submit" className="btn-primary" disabled={busy}>Stop videos</button>
@@ -63,7 +63,7 @@ export default function Streams({ rules, onChanged, onError }) {
           <div className="signin-field">
             <label htmlFor="min-version">Oldest version that may play videos</label>
             <input id="min-version" type="text" inputMode="decimal" autoComplete="off" pattern="\d+\.\d+\.\d+" title="Like 1.4.0" placeholder={CURRENT_APP_VERSION} value={text} onChange={e => setText(e.target.value)} />
-            <p className="signin-hint">Leave empty to allow every version. Versions before 1.4.0 never contact this server, so they can’t be stopped.</p>
+            <p className="signin-hint">Leave empty to allow every version. Versions before 1.4.1 can’t be stopped: they go on playing until they are updated.</p>
           </div>
           <div className="account-actions">
             <button type="submit" className="btn-primary" disabled={busy}>Save</button>

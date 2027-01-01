@@ -3,7 +3,6 @@ import { batch, query } from './_lib/db.js';
 import { Refusal, addressOf, forApps } from './_lib/http.js';
 import { checkPassword, forgetTries, hashPassword, newId, tooManyTries } from './_lib/security.js';
 import { deleteUser, normalUsername, openSession, readDevice, readName, readNewPassword, readNewUsername, requireUser } from './_lib/accounts.js';
-import { refuseOldApp } from './_lib/streams.js';
 
 const BUSY = 'Too many tries. Wait 15 minutes, then try again.';
 const readPassword = (value) => (typeof value === 'string' ? value.slice(0, 200) : '');
@@ -14,7 +13,6 @@ const actions = {
     const username = readNewUsername(body.username);
     const password = readNewPassword(body.password);
     if (await tooManyTries([`register ${addressOf(req)}`, 20])) throw new Refusal(429, BUSY);
-    await refuseOldApp(body, readDevice(body));
     const id = newId();
     const added = await query(
       'INSERT INTO users (id, username, name, password_hash, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (username) DO NOTHING RETURNING id',
@@ -31,7 +29,6 @@ const actions = {
     if (!await checkPassword(readPassword(body.password), user?.password_hash)) throw new Refusal(403, 'Wrong username or password.');
     if (user.blocked_at) throw new Refusal(403, 'This account has been blocked.');
     await forgetTries(`login ${username}`);
-    await refuseOldApp(body, readDevice(body), user.id);
     return { token: await openSession(user.id, readDevice(body)), user: { username, name: user.name } };
   },
 
