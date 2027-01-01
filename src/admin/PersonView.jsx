@@ -37,11 +37,14 @@ export default function PersonView({ id, onBack, onError }) {
     <>
       <button type="button" className="text-btn" onClick={onBack}><ArrowLeft size={17} />All people</button>
       <h1>{user.name}</h1>
-      <p className="note">{user.username} · joined {date(user.created_at)} · last seen {ago(user.seen_at).toLowerCase()}{user.blocked_at ? ' · blocked' : ''}</p>
+      <p className="note">{user.username} · joined {date(user.created_at)} · last seen {ago(user.seen_at).toLowerCase()}{user.blocked_at ? ' · blocked' : ''}{user.stopped_at ? ' · videos off' : ''}</p>
 
       <div className="account-actions person-actions">
         <button type="button" className="btn-secondary" disabled={busy} onClick={() => setForm('password')}>Set new password</button>
         <button type="button" className="btn-secondary" disabled={busy} onClick={() => run('signout', 'Signed out on every device.')}>Sign out everywhere</button>
+        {user.stopped_at
+          ? <button type="button" className="btn-secondary" disabled={busy} onClick={() => run('allowvideo', 'They can play videos again.')}>Allow videos</button>
+          : <button type="button" className="btn-secondary" disabled={busy} onClick={() => run('stopvideo', 'Videos are off for them. Open apps notice within a minute.')}>Stop videos</button>}
         {user.blocked_at
           ? <button type="button" className="btn-secondary" disabled={busy} onClick={() => run('unblock', 'Unblocked. They can sign in again.')}>Unblock</button>
           : <button type="button" className="btn-secondary" disabled={busy} onClick={() => run('block', 'Blocked and signed out.')}>Block</button>}

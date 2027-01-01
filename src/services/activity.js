@@ -1,7 +1,8 @@
 import { isSignedIn, post } from './account';
+import { setStreamStop } from './streamStop';
 
 // Tells the server, once a minute while Cinephile is on screen, that it is open and what is
-// playing.
+// playing. The answer says whether videos may be played.
 
 const EVERY_MS = 60000;
 // Pausing and skipping around quickly is one report, not many
@@ -17,7 +18,7 @@ function send() {
   timer = setTimeout(send, EVERY_MS);
   // A phone or TV in the background isn't watching
   if (document.hidden || !isSignedIn()) return;
-  post('activity', { watching }).catch(() => {});
+  post('activity', { watching }).then(({ stop }) => setStreamStop(stop)).catch(() => {});
 }
 
 /**

@@ -1,6 +1,7 @@
 import { batch, query } from './db.js';
 import { Refusal, bearer } from './http.js';
 import { newToken, sha256 } from './security.js';
+import { STREAM_COLUMNS } from './streams.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const SESSION_MS = 180 * DAY;
@@ -63,7 +64,7 @@ export async function requireUser(req) {
   const token = bearer(req);
   const session = token && sha256(token);
   const [user] = session ? await query(
-    `SELECT u.id, u.username, u.name, u.password_hash FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.username, u.name, u.password_hash, ${STREAM_COLUMNS} FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND u.blocked_at IS NULL`, session, Date.now()) : [];
   if (!user) throw new Refusal(401, 'Sign in again.');
   return { ...user, session };
@@ -72,5 +73,6 @@ export async function requireUser(req) {
 export const deleteUser = (id) => batch(
   ['DELETE FROM sessions WHERE user_id = ?', id],
   ['DELETE FROM plays WHERE user_id = ?', id],
+  ['DELETE FROM stream_stops WHERE user_id = ?', id],
   ['DELETE FROM users WHERE id = ?', id],
 );

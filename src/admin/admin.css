@@ -25,6 +25,7 @@
 .admin :is(th, td) { padding: 0.6rem 1rem 0.6rem 0; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
 .admin td:first-child { white-space: normal; min-width: 10rem; overflow-wrap: anywhere; }
 .find { width: 100%; max-width: 22rem; height: 2.75rem; margin-bottom: 0.75rem; padding: 0 0.9rem; border: 0; border-radius: var(--radius-m); background: var(--surface); }
+.stream-state { font-weight: 600; }
 .person-actions { margin: 1.25rem 0 0.75rem; }
 
 .facts { display: flex; flex-wrap: wrap; gap: 1rem 2.25rem; }

@@ -55,6 +55,8 @@ export const isSignedIn = () => Boolean(account);
 const device = () => ({
   platform: isTv() ? 'tv' : isNativeApp ? 'android' : isDesktopApp ? 'windows' : 'web',
   version: CURRENT_APP_VERSION,
+  // This version shows why when videos are stopped (api/_lib/streams.js)
+  knowsStops: true,
 });
 
 /** Calls the server. Throws an Error whose message can be shown as it is. */

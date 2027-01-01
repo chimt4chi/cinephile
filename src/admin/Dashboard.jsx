@@ -5,6 +5,7 @@ import { act, load } from './api';
 import { ago, count, date, length, platformName, titleOf } from './format';
 import LoadChart from './LoadChart';
 import PersonView from './PersonView';
+import Streams from './Streams';
 
 const REFRESH_MS = 20000;
 
@@ -39,7 +40,7 @@ function Tile({ label, value, note }) {
   return <div className="tile"><h2>{label}</h2><strong>{value}</strong><p>{note}</p></div>;
 }
 
-function Online({ online, now, onPerson }) {
+function Online({ online, now, onPerson, onVideo }) {
   if (!online.length) return <p className="note">Nobody has Cinephile open.</p>;
   // Playing first, then paused, then people who are browsing
   const rank = ({ watching: w }) => (w?.playing ? 0 : w ? 1 : 2);
@@ -59,6 +60,9 @@ function Online({ online, now, onPerson }) {
                 {w && ' · '}{platformName(s.platform)}
                 {!w && now - s.seen_at > 90000 && ' · just left'}
               </p>
+              {s.stopped_at
+                ? <button type="button" className="link note" onClick={() => onVideo('allowvideo', s.id)}>Videos off. Allow again</button>
+                : w && <button type="button" className="link note" onClick={() => onVideo('stopvideo', s.id)}>Stop videos</button>}
             </div>
           </li>
         );
@@ -81,7 +85,7 @@ function People({ people, now, onPerson }) {
             <tbody>
               {shown.map(p => (
                 <tr key={p.id}>
-                  <td><button type="button" className="link" onClick={() => onPerson(p.id)}>{p.name}</button>{p.blocked_at ? <span className="note"> Blocked</span> : null}</td>
+                  <td><button type="button" className="link" onClick={() => onPerson(p.id)}>{p.name}</button>{p.blocked_at ? <span className="note"> Blocked</span> : p.stopped_at ? <span className="note"> Videos off</span> : null}</td>
                   <td>{p.username}</td>
                   <td>{ago(p.seen_at, now)}</td>
                   <td>{date(p.created_at)}</td>
@@ -134,7 +138,7 @@ export default function Dashboard() {
     return <main className="admin"><PersonView id={person} onError={fail} onBack={() => { setPerson(null); refresh(); }} />{error && <p role="alert">{error}</p>}</main>;
   }
 
-  const { counts, online, people, top, load: buckets, now } = data;
+  const { counts, online, people, top, load: buckets, streams, now } = data;
   const watching = online.filter(s => s.watching?.playing).length;
   const open = (id) => { setPerson(id); window.scrollTo(0, 0); };
   return (
@@ -154,7 +158,11 @@ export default function Dashboard() {
 
       <section>
         <h2>On Cinephile now</h2>
-        <Online online={online} now={now} onPerson={open} />
+        <Online online={online} now={now} onPerson={open} onVideo={(action, id) => act({ action, id }).then(refresh).catch(fail)} />
+      </section>
+      <section>
+        <h2>Videos</h2>
+        <Streams rules={streams} onChanged={refresh} onError={fail} />
       </section>
       <section>
         <h2>Most watched this week</h2>

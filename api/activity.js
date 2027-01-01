@@ -1,7 +1,9 @@
 // POST /api/activity { platform, version, watching }: sent once a minute by every open app.
+// Answers { stop }: why videos can't be played now, or null.
 import { batch } from './_lib/db.js';
-import { forApps } from './_lib/http.js';
+import { Refusal, forApps } from './_lib/http.js';
 import { SESSION_MS, cleanText, cleanUp, readDevice, requireUser } from './_lib/accounts.js';
+import { knowsStops, stopFor } from './_lib/streams.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 // A gap between two reports longer than this wasn't spent watching
@@ -33,6 +35,14 @@ export default forApps(async (req, body) => {
   const device = readDevice(body);
   const w = readWatching(body.watching);
   const now = Date.now();
+  const stop = stopFor(user, device);
+  if (stop && w) {
+    if (!knowsStops(body)) {
+      await batch(['DELETE FROM sessions WHERE token_hash = ?', user.session]);
+      throw new Refusal(401, stop);
+    }
+    w.playing = false;
+  }
   await batch(
     ['UPDATE sessions SET seen_at = ?, expires_at = ?, platform = ?, version = ?, watching = ? WHERE token_hash = ?',
       now, now + SESSION_MS, device.platform, device.version, w && JSON.stringify(w), user.session],
@@ -47,4 +57,5 @@ export default forApps(async (req, body) => {
     ]] : []),
     ...(Math.random() < 0.01 ? cleanUp(now) : []),
   );
+  return { stop };
 });

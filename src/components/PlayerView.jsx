@@ -3,6 +3,7 @@ import { ArrowLeft, Captions, Check, Info, Play, Plus, Repeat, SkipBack, SkipFor
 import { buildEmbedUrl, getDetails } from '../services/api';
 import PlayerBrandCover from './PlayerBrandCover';
 import { reportWatching } from '../services/activity';
+import { useStreamStop } from '../services/streamStop';
 import { isTv } from '../services/tv';
 import { isNativeApp, setKeepAwake, setPlayerControls, setRemoteMode, engagePlayer, onRemoteKey } from '../services/native';
 import { isDesktopApp } from '../services/desktop';
@@ -67,6 +68,8 @@ export default function PlayerView({
   const controlsReply = useRef(0);
   const iframeRef = useRef(null);
   const engagedRef = useRef(false);
+  const stop = useStreamStop();
+  const reached = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -85,7 +88,7 @@ export default function PlayerView({
   const prevEp = isShow ? neighbour(episodes, current, -1) : null;
   const nextEp = isShow ? neighbour(episodes, current, 1) : null;
 
-  const src = useMemo(() => buildEmbedUrl({
+  const src = useMemo(() => (stop ? null : buildEmbedUrl({
     type: item.type,
     imdbId: item.imdbId,
     tmdbId: item.tmdbId,
@@ -93,11 +96,19 @@ export default function PlayerView({
     episode: current?.episode,
     resumeAt,
     color: accentColor,
-  }), [item.type, item.imdbId, item.tmdbId, current, resumeAt, accentColor]);
+  })), [stop, item.type, item.imdbId, item.tmdbId, current, resumeAt, accentColor]);
+
+  // Once videos are allowed again, go on from where this one was stopped
+  useEffect(() => {
+    if (!stop) return;
+    if (reached.current) setResumeAt(reached.current);
+    reportWatching({ key: item.key, type: item.type, title: latest.current.details.title, season: latest.current.current?.season, episode: latest.current.current?.episode, playing: false });
+  }, [stop, item.key, item.type]);
 
   const goToEpisode = useCallback((ep) => {
     if (!ep) return;
     setResumeAt(0);
+    reached.current = 0;
     setCurrent({ season: ep.season, episode: ep.episode });
     latest.current.onEpisodeChange?.({ season: ep.season, episode: ep.episode });
     setPanelOpen(false);
@@ -155,6 +166,7 @@ export default function PlayerView({
       // The player is up: hand it the remote
       engage();
       if (['playing', 'paused', 'seeked', 'completed'].includes(status)) {
+        reached.current = time;
         reportWatching({
           key: item.key, type: item.type, title: d.title, poster: d.poster, season: c?.season, episode: c?.episode, position: time, duration: dur,
           playing: status === 'seeked' ? undefined : status === 'playing',
@@ -289,7 +301,7 @@ export default function PlayerView({
             onLoad={onFrameLoad}
           />
         ) : (
-          <div className="player-frame player-error">This title can't be played right now.</div>
+          <div className="player-frame player-error" role="alert">{stop || "This title can't be played right now."}</div>
         )}
         {src && !isNativeApp && !isDesktopApp && <PlayerBrandCover />}
       </div>

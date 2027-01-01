@@ -116,6 +116,47 @@ test('the dashboard is closed without its password', async () => {
   process.env.ADMIN_PASSWORD = expected;
 });
 
+test('the owner can stop videos for everyone, one person or old apps', async () => {
+  const see = await dashboard();
+  const { data: { token } } = await register('streamer');
+  const { id } = (await see('view=overview')).data.people.find(p => p.username === 'streamer');
+  const act = (body) => call(admin, { body, headers: owner });
+  const watching = { key: 'tt2', type: 'movie', title: 'A Film', playing: true };
+  const report = (more) => call(activity, { token, body: { platform: 'android', version: '1.5.0', knowsStops: true, watching, ...more } });
+  assert.equal((await report()).data.stop, null);
+
+  assert.equal((await act({ action: 'streams', off: true, message: 'Back at 9.' })).status, 200);
+  await query('DELETE FROM plays');
+  assert.deepEqual((await report()).data, { stop: 'Back at 9.' });
+  assert.deepEqual(await query('SELECT * FROM plays'), []);
+  assert.equal((await act({ action: 'streams', off: false })).status, 200);
+  assert.equal((await report()).data.stop, null);
+
+  await act({ action: 'stopvideo', id });
+  assert.match((await report()).data.stop, /this account/);
+  assert.ok((await see(`view=person&id=${id}`)).data.user.stopped_at);
+  await act({ action: 'allowvideo', id });
+  assert.equal((await report()).data.stop, null);
+
+  assert.equal((await act({ action: 'streams', minVersion: 'newest' })).status, 400);
+  await act({ action: 'streams', minVersion: '1.10.0' });
+  assert.match((await report({ version: '1.9.9' })).data.stop, /Update the app/);
+  assert.equal((await report({ version: '1.10.0' })).data.stop, null);
+  assert.equal((await report({ platform: 'web', version: '1.4.0' })).data.stop, null);
+
+  // 1.4.0 can't show a stop: signed out once it plays something, then told why
+  const old = { platform: 'android', version: '1.4.0', knowsStops: undefined };
+  assert.equal((await report({ ...old, watching: null })).status, 200);
+  assert.equal((await report(old)).status, 401);
+  assert.equal((await report()).status, 401);
+  const again = await call(auth, { body: { action: 'login', username: 'streamer', password: 'correct horse', platform: 'android', version: '1.4.0' } });
+  assert.equal(again.status, 403);
+  assert.match(again.data.error, /Update the app/);
+  assert.equal((await register('newcomer', old)).status, 403);
+  await act({ action: 'streams', minVersion: '' });
+  assert.equal((await login('streamer', 'correct horse')).status, 200);
+});
+
 test('the owner can block, reset and delete; the person can leave', async () => {
   const see = await dashboard();
   const { data: { token } } = await register('member');

@@ -3,7 +3,8 @@
 import { batch, query } from './_lib/db.js';
 import { Refusal, addressOf, forOwner } from './_lib/http.js';
 import { forgetTries, hashPassword, newToken, sameText, sha256, tooManyTries } from './_lib/security.js';
-import { HISTORY_MS, deleteUser, readNewPassword } from './_lib/accounts.js';
+import { HISTORY_MS, cleanText, deleteUser, readNewPassword } from './_lib/accounts.js';
+import { readRules } from './_lib/streams.js';
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -47,10 +48,12 @@ async function enter(req, body, res) {
 
 async function overview() {
   const now = Date.now();
-  const [online, people, top, load, [counts]] = await batch(
-    [`SELECT u.id, u.name, u.username, s.platform, s.version, s.watching, s.seen_at FROM sessions s JOIN users u ON u.id = s.user_id
+  const [online, people, top, load, [counts], [streams]] = await batch(
+    [`SELECT u.id, u.name, u.username, s.platform, s.version, s.watching, s.seen_at, st.at AS stopped_at
+      FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN stream_stops st ON st.user_id = u.id
       WHERE s.seen_at > ? ORDER BY u.name LIMIT 1000`, now - ONLINE_MS],
     [`SELECT u.id, u.name, u.username, u.created_at, u.seen_at, u.blocked_at,
+        (SELECT at FROM stream_stops WHERE user_id = u.id) AS stopped_at,
         COALESCE(SUM(p.seconds), 0) AS seconds, COUNT(DISTINCT p.title_key) AS titles
       FROM users u LEFT JOIN plays p ON p.user_id = u.id AND p.last_at > ?
       GROUP BY u.id ORDER BY COALESCE(u.seen_at, u.created_at) DESC LIMIT 2000`, now - HISTORY_MS],
@@ -58,6 +61,7 @@ async function overview() {
       FROM plays WHERE last_at > ? GROUP BY title_key ORDER BY people DESC, seconds DESC LIMIT 10`, now - 7 * DAY],
     ['SELECT bucket, requests, errors, total_ms, max_ms FROM load WHERE bucket > ? ORDER BY bucket', now - DAY],
     ['SELECT COUNT(*) AS users, COALESCE(SUM(created_at > ?1), 0) AS fresh, COALESCE(SUM(seen_at > ?2), 0) AS today FROM users', now - 7 * DAY, now - DAY],
+    ["SELECT value FROM settings WHERE name = 'streams'"],
   );
   return {
     now,
@@ -66,12 +70,14 @@ async function overview() {
     people,
     top,
     load,
+    streams: readRules(streams?.value),
   };
 }
 
 async function person(id) {
   const [[user], history, devices] = await batch(
-    ['SELECT id, name, username, created_at, seen_at, blocked_at FROM users WHERE id = ?', id],
+    [`SELECT id, name, username, created_at, seen_at, blocked_at, (SELECT at FROM stream_stops WHERE user_id = users.id) AS stopped_at
+      FROM users WHERE id = ?`, id],
     [`SELECT title_key, season, episode, day, type, title, poster, started_at, last_at, seconds, position, duration
       FROM plays WHERE user_id = ? AND last_at > ? ORDER BY last_at DESC LIMIT 300`, id, Date.now() - HISTORY_MS],
     ['SELECT platform, version, seen_at FROM sessions WHERE user_id = ? ORDER BY seen_at DESC LIMIT 50', id],
@@ -87,8 +93,23 @@ const deeds = {
   signout: (id) => batch(signOut(id)),
   password: async (id, body) => batch(
     ['UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(readNewPassword(body.password)), id], signOut(id)),
+  stopvideo: (id) => batch(['INSERT INTO stream_stops (user_id, at) VALUES (?, ?) ON CONFLICT (user_id) DO NOTHING', id, Date.now()]),
+  allowvideo: (id) => batch(['DELETE FROM stream_stops WHERE user_id = ?', id]),
   remove: deleteUser,
 };
+
+/** Changes what applies to everybody's videos; anything left out stays as it was. */
+async function setStreams({ off, message, minVersion }) {
+  const [saved] = await query("SELECT value FROM settings WHERE name = 'streams'");
+  const rules = readRules(saved?.value);
+  if (typeof off === 'boolean') rules.off = off;
+  if (typeof message === 'string') rules.message = cleanText(message, 200);
+  if (typeof minVersion === 'string') {
+    if (minVersion && !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(minVersion)) throw new Refusal(400, 'Write the version like 1.4.0.');
+    rules.minVersion = minVersion;
+  }
+  await query("INSERT INTO settings (name, value) VALUES ('streams', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", JSON.stringify(rules));
+}
 
 export default forOwner(async (req, body, res) => {
   if (body?.action === 'enter') return enter(req, body, res);
@@ -101,6 +122,7 @@ export default forOwner(async (req, body, res) => {
     await query('DELETE FROM admin_sessions WHERE token_hash = ?', cookieHash(req));
     return setCookie(res, '', 0);
   }
+  if (body.action === 'streams') return setStreams(body);
   if (!Object.hasOwn(deeds, body.action) || typeof body.id !== 'string') throw new Refusal(400, 'Bad request');
   if (!(await query('SELECT 1 FROM users WHERE id = ?', body.id)).length) throw new Refusal(404, 'This account no longer exists.');
   await deeds[body.action](body.id, body);

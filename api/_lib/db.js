@@ -23,6 +23,9 @@ const SCHEMA = [
     bucket INTEGER PRIMARY KEY, requests INTEGER NOT NULL, errors INTEGER NOT NULL, total_ms INTEGER NOT NULL, max_ms INTEGER NOT NULL)`,
   'CREATE TABLE IF NOT EXISTS attempts (who TEXT NOT NULL, at INTEGER NOT NULL)',
   'CREATE INDEX IF NOT EXISTS attempts_who ON attempts (who, at)',
+  // People whose videos are turned off, and what applies to everybody (see streams.js)
+  'CREATE TABLE IF NOT EXISTS stream_stops (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)',
   'CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)',
 ];
 

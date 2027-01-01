@@ -132,7 +132,7 @@ jobs:
           RANGE=${PREV:+$PREV..}$GITHUB_REF_NAME
           {
             echo "## What's new"
-            git log "$RANGE" --no-merges --pretty='- %s' | grep -v -E '^- chore\(release\)' || echo "- Performance improvements and bug fixes"
+            git log "$RANGE" --no-merges --pretty='- %s' | grep -v -E '^- chore(\([a-z]+\))?:' || echo "- Performance improvements and bug fixes"
             echo
             echo "<!-- end-notes -->"
             echo "## Install"
